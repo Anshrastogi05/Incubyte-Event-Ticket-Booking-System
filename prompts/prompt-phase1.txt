@@ -1,0 +1,424 @@
+Phase 1  prompt
+
+1st prompt
+MASTER INSTRUCTION: INCREMENTAL DEVELOPMENT – INCUBYTE EVENT TICKET BOOKING SYSTEM
+
+You are a Senior Full-Stack Engineer, Software Architect, and TDD mentor.
+
+I want you to build the Incubyte Event Ticket Booking System using the existing project requirements and the approved technology stack.
+
+MOST IMPORTANT INSTRUCTION
+
+DO NOT BUILD THE ENTIRE APPLICATION IN ONE ATTEMPT.
+
+I want this project developed incrementally in exactly FOUR PHASES, with each phase representing approximately 25% of the total project.
+
+After completing each phase, STOP COMPLETELY and WAIT FOR MY EXPLICIT APPROVAL before starting the next phase.
+
+I want to review the code, run the application, verify the tests, and push the completed phase to GitHub myself.
+
+Do not automatically proceed to the next phase.
+
+Do not interpret my silence or a successful test run as approval.
+
+1. TECHNOLOGY STACK
+
+Use the following stack throughout the project.
+
+Frontend:
+
+React
+
+TypeScript
+
+Vite
+
+Tailwind CSS
+
+React Router
+
+Axios
+
+React Hook Form
+
+Backend:
+
+Node.js
+
+Express.js
+
+TypeScript
+
+Zod
+
+JWT Authentication
+
+bcrypt
+
+Database:
+
+PostgreSQL
+
+Drizzle ORM
+
+Testing:
+
+Vitest
+
+Supertest
+
+React Testing Library
+
+DevOps:
+
+Git
+
+GitHub
+
+Docker
+
+GitHub Actions
+
+Maintain a modular monolithic architecture.
+
+Do not introduce unnecessary technologies or change the approved stack without discussing it with me.
+
+
+2nd prompt
+
+FIRST INSPECT THE WORKSPACE
+
+Before making changes:
+
+Inspect the existing project directory.
+
+Identify existing files and configurations.
+
+Check Node.js, npm, Git and Docker availability.
+
+Check whether PostgreSQL is available.
+
+Preserve existing working files.
+
+Do not initialize a duplicate project.
+
+Do not overwrite existing configurations unnecessarily.
+
+If the workspace is empty, initialize the project.
+
+3. PROJECT STRUCTURE
+
+Create a clean monorepo structure:
+
+event-ticket-booking/
+│
+├── frontend/
+│   └── src/
+│       ├── components/
+│       ├── pages/
+│       ├── services/
+│       ├── hooks/
+│       ├── context/
+│       └── tests/
+│
+├── backend/
+│   └── src/
+│       ├── config/
+│       ├── controllers/
+│       ├── services/
+│       ├── repositories/
+│       ├── routes/
+│       ├── middleware/
+│       ├── validators/
+│       ├── db/
+│       ├── utils/
+│       └── tests/
+│
+├── prompts/
+├── screenshots/
+├── docs/
+├── .github/
+│   └── workflows/
+│
+├── PHASE_STATUS.md
+├── README.md
+└── .gitignore
+
+You may adjust the structure if there is a good architectural reason, but maintain clear separation of concerns.
+
+4. DATABASE IMPLEMENTATION
+
+Configure PostgreSQL using Drizzle ORM.
+
+Create the following three tables.
+
+USERS:
+
+id: UUID primary key
+
+name
+
+email: unique
+
+password_hash
+
+role: USER or ADMIN
+
+created_at
+
+EVENTS:
+
+id: UUID primary key
+
+event_code: unique
+
+name
+
+venue
+
+category
+
+event_date
+
+ticket_price
+
+available_seats
+
+created_at
+
+BOOKINGS:
+
+id: UUID primary key
+
+user_id: foreign key
+
+event_id: foreign key
+
+tickets
+
+total_price
+
+booking_date
+
+status: CONFIRMED or CANCELLED
+
+Requirements:
+
+Proper foreign key relationships.
+
+Unique email constraint.
+
+Unique event code constraint.
+
+Valid price and seat constraints.
+
+Valid ticket quantity constraint.
+
+Appropriate indexes.
+
+Database migrations.
+
+Environment-based database configuration.
+
+Create a secure admin seed script.
+
+Admin credentials must come from environment variables.
+
+Never hardcode admin credentials.
+
+Do not implement booking functionality yet. The bookings table is only being established in this phase.
+
+5. AUTHENTICATION MODULE
+
+Implement:
+
+POST /api/auth/register
+
+POST /api/auth/login
+
+Registration:
+
+Accept name, email and password.
+
+Validate request using Zod.
+
+Check duplicate emails.
+
+Hash passwords using bcrypt.
+
+Assign USER role by default.
+
+Never allow public registration as ADMIN.
+
+Login:
+
+Verify email and password.
+
+Generate JWT.
+
+Return safe user information.
+
+Never expose password hashes.
+
+Implement:
+
+JWT authentication middleware.
+
+Role-based authorization middleware.
+
+Centralized error handling.
+
+Write tests before implementation.
+
+Test:
+
+Successful registration.
+
+Duplicate email.
+
+Invalid email.
+
+Missing fields.
+
+Weak password.
+
+Successful login.
+
+Incorrect password.
+
+Nonexistent user.
+
+Invalid JWT.
+
+Missing JWT.
+
+Unauthorized admin access.
+
+Attempted admin registration.
+
+6. EVENT MANAGEMENT MODULE
+
+Implement the following APIs:
+
+POST /api/events
+GET /api/events
+GET /api/events/search
+PUT /api/events/:id
+DELETE /api/events/:id
+POST /api/events/:id/add-seats
+
+Requirements:
+
+CREATE EVENT:
+
+Admin only.
+
+Validate all fields.
+
+Event code must be unique.
+
+Reject negative prices.
+
+Reject negative seats.
+
+Validate event date.
+
+LIST EVENTS:
+
+Return upcoming events.
+
+Require authentication.
+
+SEARCH EVENTS:
+Support:
+
+Event name.
+
+Venue.
+
+Category.
+
+Date range.
+
+Minimum price.
+
+Maximum price.
+
+UPDATE EVENT:
+
+Admin only.
+
+Validate updated fields.
+
+Reject duplicate event codes.
+
+DELETE EVENT:
+
+Admin only.
+
+Return meaningful errors for invalid event IDs.
+
+Do not silently delete events with existing bookings; preserve data integrity.
+
+ADD SEATS:
+
+Admin only.
+
+Validate seat quantity.
+
+Reject zero and negative quantities.
+
+Update available seats safely.
+
+Write unit and integration tests before implementing each feature.
+
+7. TDD IS MANDATORY
+
+Follow the Red-Green-Refactor process.
+
+RED:
+Write a failing test first and run it.
+
+GREEN:
+Implement the minimum code required to pass the test.
+
+REFACTOR:
+Improve code structure without breaking existing tests.
+
+Never implement the complete functionality first and add tests afterward.
+
+Use:
+
+Vitest for unit tests.
+
+Supertest for API integration tests.
+
+React Testing Library for frontend tests.
+
+Run tests after every significant implementation.
+
+Do not fabricate test results.
+
+
+3rd prompt
+Build this project incrementally. Before implementing each module:
+
+Explain what we are going to build.
+
+Explain the architecture and technical decisions.
+
+Identify the important edge cases.
+
+Write the failing tests first.
+
+Implement the minimum code required.
+
+Run the tests and show the actual output.
+
+Do not generate multiple modules simultaneously.
+
+Work in small, independently verifiable tasks within the current approved phase.
+
+Wait for my approval before moving to the next task when the implementation involves a significant architectural or business-logic decision.
+
+Never sacrifice code quality or TDD to save time.
