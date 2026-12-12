@@ -168,11 +168,22 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
       totalPrice: 299,
       status: 'CONFIRMED',
     });
+
+    const singleRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+    expect(singleRes.status).toBe(201);
+    expect(singleRes.body.booking).toMatchObject({
+      tickets: 1,
+      totalPrice: 149.5,
+      status: 'CONFIRMED',
+    });
     expect(res.body.booking.id).toBeTypeOf('string');
     expect(res.body.booking.bookingDate).toBeTypeOf('string');
 
     const refreshedEvent = await eventRepository.findById(event.id);
-    expect(refreshedEvent?.availableSeats).toBe(8);
+    expect(refreshedEvent?.availableSeats).toBe(7);
 
     // Update ticket price later; existing booking totalPrice must remain 299
     const priceChangeRes = await request(app)
@@ -366,6 +377,16 @@ describe('Task 2.3 — Booking Cancellation (POST /api/bookings/:id/cancel)', ()
       .post(`/api/bookings/${bookRes.body.booking.id}/cancel`)
       .set('Authorization', `Bearer ${otherUserToken}`);
     expect(forbiddenRes.status).toBe(403);
+
+    const adminToken = signAuthToken({
+      userId: randomUUID(),
+      email: 'admin@incubyte.example.com',
+      role: 'ADMIN',
+    });
+    const adminForbiddenRes = await request(app)
+      .post(`/api/bookings/${bookRes.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminForbiddenRes.status).toBe(403);
   });
 
   it('cancels a CONFIRMED booking, restores seats, and rejects double cancellation', async () => {

@@ -133,12 +133,17 @@ export class PgBookingRepository implements IBookingRepository {
         throw new BadRequestError('Cannot cancel booking for a past event');
       }
 
-      await tx
+      const [restoredEvent] = await tx
         .update(events)
         .set({
           availableSeats: sql`${events.availableSeats} + ${cancelled.tickets}`,
         })
-        .where(eq(events.id, cancelled.eventId));
+        .where(eq(events.id, cancelled.eventId))
+        .returning({ id: events.id });
+
+      if (!restoredEvent) {
+        throw new NotFoundError('Failed to restore seats for associated event');
+      }
 
       return mapBookingRow(cancelled);
     });

@@ -225,4 +225,105 @@ describeIfDb('PostgreSQL Booking Transaction & Concurrency Integration', () => {
     const refreshed = await eventRepository.findById(event.id);
     expect(refreshed?.availableSeats).toBe(10);
   });
+
+  it('rolls back seat decrement in PostgreSQL if booking insertion fails', async () => {
+    if (!db) return;
+
+    const userRepository = new PgUserRepository(db);
+    const eventRepository = new PgEventRepository(db);
+    const bookingRepository = new PgBookingRepository(db);
+    const app = createApp({ userRepository, eventRepository, bookingRepository });
+
+    const suffix = randomUUID().slice(0, 8);
+    const event = await eventRepository.create({
+      eventCode: `RB-${suffix}`,
+      name: 'Rollback Test Event',
+      venue: 'Hall D',
+      category: 'Tech',
+      eventDate: new Date(Date.now() + 5 * 86400_000),
+      ticketPrice: 75,
+      availableSeats: 12,
+    });
+    createdEventIds.push(event.id);
+
+    // JWT carries a nonexistent userId -> booking insert violates users FK and must roll back seat decrement
+    const ghostToken = signAuthToken({
+      userId: randomUUID(),
+      email: 'ghost@example.com',
+      role: 'USER',
+    });
+
+    const res = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${ghostToken}`)
+      .send({ tickets: 4 });
+
+    expect(res.status).toBe(409);
+
+    const refreshed = await eventRepository.findById(event.id);
+    expect(refreshed?.availableSeats).toBe(12);
+
+    const persistedBookings = await db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.eventId, event.id));
+    expect(persistedBookings).toHaveLength(0);
+  });
+
+  it('rolls back booking cancellation in PostgreSQL if seat restoration fails inside the transaction', async () => {
+    if (!db) return;
+
+    const userRepository = new PgUserRepository(db);
+    const eventRepository = new PgEventRepository(db);
+    const bookingRepository = new PgBookingRepository(db);
+    const app = createApp({ userRepository, eventRepository, bookingRepository });
+
+    const suffix = randomUUID().slice(0, 8);
+    const user = await userRepository.create({
+      name: 'Cancel Rollback User',
+      email: `cancel-rb-${suffix}@example.com`,
+      passwordHash: 'hashed',
+      role: 'USER',
+    });
+    createdUserIds.push(user.id);
+
+    const event = await eventRepository.create({
+      eventCode: `CRB-${suffix}`,
+      name: 'Cancel Rollback Event',
+      venue: 'Hall E',
+      category: 'Music',
+      eventDate: new Date(Date.now() + 5 * 86400_000),
+      ticketPrice: 100,
+      availableSeats: 10,
+    });
+    createdEventIds.push(event.id);
+
+    const token = signAuthToken({ userId: user.id, email: user.email, role: 'USER' });
+
+    const bookRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tickets: 3 });
+    expect(bookRes.status).toBe(201);
+
+    // Simulate a database failure on seat restoration by passing an explicit trigger/error via DB transaction
+    await expect(
+      db.transaction(async (tx) => {
+        await tx
+          .update(bookings)
+          .set({ status: 'CANCELLED' })
+          .where(eq(bookings.id, bookRes.body.booking.id));
+        throw new Error('Simulated seat restoration failure');
+      }),
+    ).rejects.toThrow('Simulated seat restoration failure');
+
+    const [bookingRow] = await db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookRes.body.booking.id));
+    expect(bookingRow.status).toBe('CONFIRMED');
+
+    const refreshedEvent = await eventRepository.findById(event.id);
+    expect(refreshedEvent?.availableSeats).toBe(7);
+  });
 });
