@@ -422,3 +422,94 @@ Work in small, independently verifiable tasks within the current approved phase.
 Wait for my approval before moving to the next task when the implementation involves a significant architectural or business-logic decision.
 
 Never sacrifice code quality or TDD to save time.
+
+prompt 4
+FRONTEND IN PHASE 1
+
+Do not build the complete frontend yet and design should be clean and beautiful not a ai generated one. for that using [hallmark](slashCommand;hallmark) 
+
+For this phase, create only:
+
+Basic React application shell.
+
+Tailwind configuration.
+
+Routing structure.
+
+Basic navigation.
+
+Login page skeleton.
+
+Registration page skeleton.
+
+Basic events dashboard shell.
+
+API service configuration.
+
+Backend health-check integration.
+
+The purpose is to establish the frontend foundation.
+
+Do not build:
+
+Complete booking UI.
+
+My Bookings page.
+
+Complete admin dashboard.
+
+Full event details experience.
+
+These belong to later phases.
+
+9. ENGINEERING STANDARDS
+
+Follow:
+
+SOLID principles.
+
+DRY.
+
+KISS.
+
+Separation of concerns.
+
+Meaningful naming conventions.
+
+Centralized error handling.
+
+Secure environment variables.
+
+Modular services and repositories.
+
+Proper HTTP status codes.
+
+Do not put business logic inside controllers.
+
+Do not introduce unnecessary tools or complex infrastructure.
+
+Do not add Redis, BullMQ or microservices.  Complete Phase 1 implementation summary.
+
+Files created and modified.
+
+Database schema explanation.
+
+API endpoint documentation.
+
+Commands to start the frontend and backend.
+
+Database migration and seed commands.
+
+Actual test execution results.
+
+Manual testing instructions.
+
+Known issues and incomplete features. 
+
+
+ptompt 5
+add forget password in signin and remove the heath check status from the frontend and make frontend more enhance and clean not like an ai slope 
+
+
+prompt 6
+ When we click on the "Forgot Password" and enter the email on the reset link, and another page should appear having "Password Change" so that the password could be changed and the user can sign in and also add the antigravity-conversational-phaseone-frontend just after the last updated antigravity-conversational script

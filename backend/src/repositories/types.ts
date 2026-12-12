@@ -76,3 +76,54 @@ export interface IEventRepository {
   delete(id: string): Promise<boolean>;
   addSeats(id: string, quantity: number): Promise<EventRecord | null>;
 }
+
+export type BookingStatus = 'CONFIRMED' | 'CANCELLED';
+
+export interface BookingRecord {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPrice: number;
+  bookingDate: Date;
+  status: BookingStatus;
+}
+
+export interface BookingWithEventRecord {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPrice: number;
+  bookingDate: Date;
+  status: BookingStatus;
+  event: {
+    id: string;
+    eventCode: string;
+    name: string;
+    venue: string;
+    category: string;
+    eventDate: Date;
+    ticketPrice: number;
+  };
+}
+
+export interface CreateBookingTransactionalInput {
+  userId: string;
+  eventId: string;
+  tickets: number;
+  now?: Date;
+}
+
+export interface CancelBookingTransactionalInput {
+  bookingId: string;
+  userId: string;
+  now?: Date;
+}
+
+export interface IBookingRepository {
+  createBookingTransactional(input: CreateBookingTransactionalInput): Promise<BookingRecord>;
+  cancelBookingTransactional(input: CancelBookingTransactionalInput): Promise<BookingRecord>;
+  findById(id: string): Promise<BookingRecord | null>;
+  findByUserId(userId: string): Promise<BookingWithEventRecord[]>;
+}

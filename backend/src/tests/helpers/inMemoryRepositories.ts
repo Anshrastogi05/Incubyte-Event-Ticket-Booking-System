@@ -1,14 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type BookingRecord,
+  type BookingWithEventRecord,
+  type CancelBookingTransactionalInput,
+  type CreateBookingTransactionalInput,
   type CreateEventInput,
   type CreateUserInput,
   type EventRecord,
   type EventSearchFilters,
+  type IBookingRepository,
   type IEventRepository,
   type IUserRepository,
   type UpdateEventInput,
   type UserRecord,
 } from '../../repositories/types';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors';
 
 export class InMemoryUserRepository implements IUserRepository {
   private readonly items: UserRecord[] = [];
@@ -159,5 +165,120 @@ export class InMemoryEventRepository implements IEventRepository {
   clear(): void {
     this.items.length = 0;
     this.bookedEventIds.clear();
+  }
+}
+
+export class InMemoryBookingRepository implements IBookingRepository {
+  private readonly items: BookingRecord[] = [];
+
+  constructor(private readonly eventRepository: InMemoryEventRepository) {}
+
+  async createBookingTransactional(
+    input: CreateBookingTransactionalInput,
+  ): Promise<BookingRecord> {
+    const now = input.now ?? new Date();
+    const event = await this.eventRepository.findById(input.eventId);
+
+    if (!event) {
+      throw new NotFoundError('Event not found');
+    }
+    if (event.eventDate.getTime() <= now.getTime()) {
+      throw new BadRequestError('Cannot book tickets for a past event');
+    }
+    if (event.availableSeats === 0) {
+      throw new ConflictError('Event is sold out');
+    }
+    if (event.availableSeats < input.tickets) {
+      throw new ConflictError('Not enough available seats for the requested ticket quantity');
+    }
+
+    const updated = await this.eventRepository.update(event.id, {
+      availableSeats: event.availableSeats - input.tickets,
+    });
+    if (!updated) {
+      throw new NotFoundError('Event not found');
+    }
+
+    this.eventRepository.markEventAsBooked(event.id);
+
+    const record: BookingRecord = {
+      id: randomUUID(),
+      userId: input.userId,
+      eventId: input.eventId,
+      tickets: input.tickets,
+      totalPrice: Number((event.ticketPrice * input.tickets).toFixed(2)),
+      bookingDate: new Date(),
+      status: 'CONFIRMED',
+    };
+    this.items.push(record);
+    return { ...record };
+  }
+
+  async cancelBookingTransactional(
+    input: CancelBookingTransactionalInput,
+  ): Promise<BookingRecord> {
+    const now = input.now ?? new Date();
+    const index = this.items.findIndex((booking) => booking.id === input.bookingId);
+    if (index === -1) {
+      throw new NotFoundError('Booking not found');
+    }
+
+    const existing = this.items[index];
+    if (existing.userId !== input.userId) {
+      throw new ForbiddenError('You can only cancel your own bookings');
+    }
+    if (existing.status === 'CANCELLED') {
+      throw new ConflictError('Booking is already cancelled');
+    }
+
+    const event = await this.eventRepository.findById(existing.eventId);
+    if (!event) {
+      throw new NotFoundError('Associated event not found');
+    }
+    if (event.eventDate.getTime() <= now.getTime()) {
+      throw new BadRequestError('Cannot cancel booking for a past event');
+    }
+
+    const updated: BookingRecord = {
+      ...existing,
+      status: 'CANCELLED',
+    };
+    this.items[index] = updated;
+    await this.eventRepository.addSeats(existing.eventId, existing.tickets);
+    return { ...updated };
+  }
+
+  async findById(id: string): Promise<BookingRecord | null> {
+    const found = this.items.find((booking) => booking.id === id);
+    return found ? { ...found } : null;
+  }
+
+  async findByUserId(userId: string): Promise<BookingWithEventRecord[]> {
+    const matching = this.items
+      .filter((booking) => booking.userId === userId)
+      .sort((a, b) => b.bookingDate.getTime() - a.bookingDate.getTime());
+
+    const results: BookingWithEventRecord[] = [];
+    for (const booking of matching) {
+      const event = await this.eventRepository.findById(booking.eventId);
+      if (!event) continue;
+      results.push({
+        ...booking,
+        event: {
+          id: event.id,
+          eventCode: event.eventCode,
+          name: event.name,
+          venue: event.venue,
+          category: event.category,
+          eventDate: event.eventDate,
+          ticketPrice: event.ticketPrice,
+        },
+      });
+    }
+    return results;
+  }
+
+  clear(): void {
+    this.items.length = 0;
   }
 }

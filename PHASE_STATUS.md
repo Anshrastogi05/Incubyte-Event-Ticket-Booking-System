@@ -1,33 +1,26 @@
 # Phase Status Tracker
 
-## Phase 1 (25% — Foundation, Database, Auth, Event APIs & Frontend Shell): COMPLETED (Awaiting Review)
+## Phase 1 (25% — Foundation, Database, Auth, Event APIs & Frontend Shell): COMPLETED
+
+- Monorepo structure, Docker Compose, GitHub Actions CI, Drizzle schema & SQL migration, admin seed script.
+- Auth module (`POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`), JWT + RBAC middleware, centralized error handler.
+- Event Management module (`GET /api/events`, `GET /api/events/search`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/:id/add-seats`).
+- Clean Wayfind frontend shell with routing, auth forms, password recovery, and upcoming events view.
+
+## Phase 2 (50% — Booking Engine & Concurrency Safety): COMPLETED (Awaiting Review)
 
 ### Implemented Scope
-- **Monorepo Structure**: `frontend/`, `backend/`, `prompts/`, `screenshots/`, `docs/`, `.github/workflows/`, `docker-compose.yml`, `.gitignore`, `README.md`, `PHASE_STATUS.md`.
-- **Database (PostgreSQL + Drizzle ORM)**:
-  - Defined `users`, `events`, and `bookings` tables with UUID PKs, unique constraints (`email`, `event_code`), check constraints (`ticket_price >= 0`, `available_seats >= 0`, `tickets > 0`, `total_price >= 0`), restricted FKs (`ON DELETE RESTRICT`), and indexes.
-  - Generated initial SQL migration in `backend/src/db/migrations/0000_glossy_prism.sql`.
-  - Implemented environment-driven `seedAdmin` script (`backend/src/db/seed.ts`) with no hardcoded credentials.
-  - Booking business logic is deferred to later phases.
-- **Authentication Module**:
-  - `POST /api/auth/register` (Zod validation, bcrypt hashing, default `USER` role, blocks public `ADMIN` registration with `403`, duplicate email returns `409`).
-  - `POST /api/auth/login` (bcrypt verification, JWT issuance, safe user response without `passwordHash`).
-  - JWT `authenticate` middleware, `requireRole` RBAC middleware, and centralized `errorHandler`.
-- **Event Management Module**:
-  - `POST /api/events` (Admin only, future date validation, non-negative price/seats, unique `event_code`).
-  - `GET /api/events` (Authenticated upcoming events sorted by `event_date`).
-  - `GET /api/events/search` (Authenticated search by name, venue, category, date range, price range).
-  - `PUT /api/events/:id` (Admin only, duplicate `event_code` check).
-  - `DELETE /api/events/:id` (Admin only, UUID & existence checks, blocks deletion with `409` if bookings exist).
-  - `POST /api/events/:id/add-seats` (Admin only, positive integer validation, atomic seat increment).
-- **Frontend Foundation (Hallmark Wayfind App Shell)**:
-  - React + TypeScript + Vite + Tailwind CSS (`tokens.css` & `base.css` + semantic Wayfind utility tokens).
-  - Routing (`/`, `/events`, `/login`, `/register`, fallback `*`) and primary navigation bar.
-  - Live backend health-check integration (`GET /api/health`) in the Overview plate and footer.
-  - Login and Registration page skeletons using React Hook Form and Axios.
-  - Read-only Events Schedule shell (`/events`) displaying loading, empty, error, unauthenticated, and upcoming schedule states.
-- **DevOps**:
-  - `docker-compose.yml` for local PostgreSQL 18 and `.github/workflows/ci.yml` for backend & frontend CI.
+- **Book Event Tickets (`POST /api/events/:id/book`)**:
+  - Authenticated endpoint with Zod validation for event UUID and positive integer `tickets`.
+  - Rejects past events (`400`), unknown events (`404`), sold-out events (`409`), and over-capacity requests (`409`).
+  - Executes inside a PostgreSQL transaction (`db.transaction`) using an atomic conditional `UPDATE events SET available_seats = available_seats - $1 WHERE id = $2 AND available_seats >= $1 AND event_date > $3 RETURNING *` followed by `INSERT INTO bookings`.
+  - Freezes `total_price` at booking time so later ticket price updates never alter historical bookings.
+  - Concurrency safety verified against live PostgreSQL (`booking.concurrency.test.ts`).
+- **My Bookings (`GET /api/bookings/me`)**:
+  - Authenticated endpoint returning only the logged-in user's bookings joined with event metadata, sorted newest first (`booking_date DESC`).
+- **Cancel Booking (`POST /api/bookings/:id/cancel`)**:
+  - Authenticated, owner-only transactional cancellation for `CONFIRMED` bookings on upcoming events.
+  - Uses conditional `UPDATE bookings SET status = 'CANCELLED' WHERE ... AND status = 'CONFIRMED' RETURNING *` and atomically restores `available_seats` inside the same transaction; rejects double-cancellations (`409`) and past events (`400`).
 
-## Phase 2–4: Pending User Approval
-- Stopped after Phase 1 awaiting user review, local verification, and explicit approval.
+## Phase 3–4: Pending User Approval
+- Stopped after Phase 2 awaiting user review, verification, and explicit approval.
