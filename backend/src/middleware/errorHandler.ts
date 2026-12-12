@@ -3,23 +3,29 @@ import { ZodError } from 'zod';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
 
-interface PgErrorShape {
-  code?: string;
-  detail?: string;
-}
-
 const DB_CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', '57P01']);
 
-function isDatabaseConnectionError(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null) return false;
-  const candidate = err as { code?: unknown; errors?: unknown[] };
+function extractErrorCode(err: unknown, depth = 0): string | undefined {
+  if (typeof err !== 'object' || err === null || depth > 4) return undefined;
+  const candidate = err as { code?: unknown; cause?: unknown };
+  if (typeof candidate.code === 'string') {
+    return candidate.code;
+  }
+  return extractErrorCode(candidate.cause, depth + 1);
+}
+
+function isDatabaseConnectionError(err: unknown, depth = 0): boolean {
+  if (typeof err !== 'object' || err === null || depth > 4) return false;
+  const candidate = err as { code?: unknown; errors?: unknown[]; cause?: unknown };
   if (typeof candidate.code === 'string' && DB_CONNECTION_ERROR_CODES.has(candidate.code)) {
     return true;
   }
   if (Array.isArray(candidate.errors)) {
-    return candidate.errors.some((nested) => isDatabaseConnectionError(nested));
+    if (candidate.errors.some((nested) => isDatabaseConnectionError(nested, depth + 1))) {
+      return true;
+    }
   }
-  return false;
+  return isDatabaseConnectionError(candidate.cause, depth + 1);
 }
 
 export function errorHandler(
@@ -63,8 +69,8 @@ export function errorHandler(
     return;
   }
 
-  const pgErr = err as PgErrorShape | undefined;
-  if (pgErr?.code === '23505') {
+  const pgCode = extractErrorCode(err);
+  if (pgCode === '23505') {
     res.status(409).json({
       error: {
         code: 'CONFLICT',
@@ -73,7 +79,7 @@ export function errorHandler(
     });
     return;
   }
-  if (pgErr?.code === '23503') {
+  if (pgCode === '23503') {
     res.status(409).json({
       error: {
         code: 'FOREIGN_KEY_CONSTRAINT',

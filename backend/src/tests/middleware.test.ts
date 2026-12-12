@@ -21,10 +21,10 @@ describe('Middleware, Health & Seed Safeguards', () => {
     });
   });
 
-  it('maps PostgreSQL unique and foreign-key errors and unexpected errors safely', async () => {
+  it('maps PostgreSQL unique and foreign-key errors (including wrapped cause) safely', async () => {
     const testApp = express();
     testApp.get('/dup', (_req, _res, next) => next({ code: '23505' }));
-    testApp.get('/fk', (_req, _res, next) => next({ code: '23503' }));
+    testApp.get('/fk', (_req, _res, next) => next({ cause: { code: '23503' } }));
     testApp.get('/boom', (_req, _res, next) => next(new Error('sensitive internal detail')));
     testApp.use(errorHandler);
 

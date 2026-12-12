@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import dotenv from 'dotenv';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { closeDb, getDb } from './index';
+import { closeDb, getDb, type Database } from './index';
 import { users } from './schema';
 
 dotenv.config();
@@ -13,7 +13,10 @@ const seedEnvSchema = z.object({
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD must be at least 8 characters'),
 });
 
-export async function seedAdmin(envSource: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function seedAdmin(
+  envSource: NodeJS.ProcessEnv = process.env,
+  dbOverride?: Database,
+): Promise<void> {
   const parsed = seedEnvSchema.safeParse(envSource);
   if (!parsed.success) {
     const details = parsed.error.issues.map((issue) => issue.message).join('; ');
@@ -23,7 +26,7 @@ export async function seedAdmin(envSource: NodeJS.ProcessEnv = process.env): Pro
   const { ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD } = parsed.data;
   const normalizedEmail = ADMIN_EMAIL.toLowerCase();
 
-  const db = getDb();
+  const db = dbOverride ?? getDb();
   const existing = await db
     .select({ id: users.id, role: users.role })
     .from(users)

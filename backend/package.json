@@ -13,7 +13,9 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "db:seed:synthetic": "tsx src/db/seedSynthetic.ts",
+    "db:studio": "drizzle-kit studio --port 4984"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

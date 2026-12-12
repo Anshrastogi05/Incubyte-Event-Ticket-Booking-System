@@ -19,8 +19,14 @@
 - **My Bookings (`GET /api/bookings/me`)**:
   - Authenticated endpoint returning only the logged-in user's bookings joined with event metadata, sorted newest first (`booking_date DESC`).
 - **Cancel Booking (`POST /api/bookings/:id/cancel`)**:
-  - Authenticated, owner-only transactional cancellation for `CONFIRMED` bookings on upcoming events.
-  - Uses conditional `UPDATE bookings SET status = 'CANCELLED' WHERE ... AND status = 'CONFIRMED' RETURNING *` and atomically restores `available_seats` inside the same transaction; rejects double-cancellations (`409`) and past events (`400`).
+  - Authenticated, strict owner-only transactional cancellation (no admin override) for `CONFIRMED` bookings on upcoming events.
+  - Uses conditional `UPDATE bookings SET status = 'CANCELLED' WHERE ... AND status = 'CONFIRMED' RETURNING *` and atomically restores `available_seats` inside the same transaction; rejects double-cancellations (`409`), past events (`400`), and rolls back on seat-restore failure.
+- **Documentation**:
+  - Updated `README.md`, `PHASE_STATUS.md`, `docs/ARCHITECTURE.md`, and created `docs/API.md` and `docs/BOOKING-FLOW.md`.
+- **Synthetic Data Seeding**:
+  - Added deterministic, idempotent, transaction-safe synthetic data seeding (`backend/src/db/syntheticData.ts`, `backend/src/db/seedSynthetic.ts`, `npm run db:seed:synthetic`) with `syntheticSeed.test.ts` verifying PostgreSQL counts, foreign keys, booking totals, and idempotency.
+- **Frontend Scope**:
+  - Intentionally kept free of complete booking/My Bookings/cancellation/admin UI, which belong to Phases 3–4.
 
 ## Phase 3–4: Pending User Approval
 - Stopped after Phase 2 awaiting user review, verification, and explicit approval.

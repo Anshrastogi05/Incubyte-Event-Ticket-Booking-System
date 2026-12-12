@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const futureDateSchema = z.coerce
-  .date({ invalid_type_error: 'Invalid event date' })
+  .date()
   .refine((date) => !Number.isNaN(date.getTime()), {
     message: 'Invalid event date',
   })
