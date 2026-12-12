@@ -37,6 +37,10 @@ export interface MessageResponse {
   message: string;
 }
 
+export interface ForgotPasswordResponse extends MessageResponse {
+  resetToken?: string;
+}
+
 export async function loginRequest(payload: LoginPayload): Promise<AuthResponse> {
   const { data } = await apiClient.post<AuthResponse>('/auth/login', payload);
   return data;
@@ -49,8 +53,8 @@ export async function registerRequest(payload: RegisterPayload): Promise<AuthRes
 
 export async function forgotPasswordRequest(
   payload: ForgotPasswordPayload,
-): Promise<MessageResponse> {
-  const { data } = await apiClient.post<MessageResponse>('/auth/forgot-password', payload);
+): Promise<ForgotPasswordResponse> {
+  const { data } = await apiClient.post<ForgotPasswordResponse>('/auth/forgot-password', payload);
   return data;
 }
 

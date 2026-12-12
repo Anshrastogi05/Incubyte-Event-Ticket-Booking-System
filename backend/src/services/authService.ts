@@ -96,19 +96,21 @@ export class AuthService {
     };
   }
 
-  async forgotPassword(email: string): Promise<{ message: string }> {
+  async forgotPassword(email: string): Promise<{ message: string; resetToken?: string }> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.userRepository.findByEmail(normalizedEmail);
+    const message =
+      'If an account with that email exists, a password reset link has been generated.';
 
-    if (user && env.NODE_ENV === 'development') {
-      const token = signPasswordResetToken(user);
-      const resetUrl = `${env.CORS_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
+    const isDevelopment = (process.env.NODE_ENV ?? env.NODE_ENV) === 'development';
+    if (user && isDevelopment) {
+      const resetToken = signPasswordResetToken(user);
+      const resetUrl = `${env.CORS_ORIGIN}/reset-password?token=${encodeURIComponent(resetToken)}`;
       console.info(`[Password Reset] ${user.email}: ${resetUrl}`);
+      return { message, resetToken };
     }
 
-    return {
-      message: 'If an account with that email exists, a password reset link has been generated.',
-    };
+    return { message };
   }
 
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {

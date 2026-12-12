@@ -1,13 +1,19 @@
 import axios from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { type LoginPayload } from '../services/authService';
+
+interface LoginLocationState {
+  notice?: string;
+}
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = (location.state as LoginLocationState | null) ?? null;
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -37,6 +43,12 @@ export function LoginPage() {
         <p className="mt-2 text-sm text-muted">
           Enter your email and password to access upcoming events.
         </p>
+
+        {locationState?.notice && !serverError && (
+          <p role="status" className="mt-4 border-l-4 border-accent bg-paper-2 p-3 text-sm text-ink">
+            {locationState.notice}
+          </p>
+        )}
 
         {serverError && (
           <p role="alert" className="mt-4 border-l-4 border-error bg-paper-2 p-3 text-sm text-error">

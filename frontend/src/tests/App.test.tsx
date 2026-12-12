@@ -96,11 +96,12 @@ describe('Frontend Application', () => {
     expect(await screen.findByText(/Password is required/i)).toBeInTheDocument();
   });
 
-  it('validates and submits the forgot password form', async () => {
+  it('navigates from Forgot Password to the Password Change page on email submit', async () => {
     const forgotSpy = vi
       .spyOn(authService, 'forgotPasswordRequest')
       .mockResolvedValue({
         message: 'If an account with that email exists, a password reset link has been generated.',
+        resetToken: 'dev-reset-token-123',
       });
 
     const user = userEvent.setup();
@@ -115,12 +116,13 @@ describe('Frontend Application', () => {
     await waitFor(() => {
       expect(forgotSpy).toHaveBeenCalledWith({ email: 'asha@example.com' });
     });
+
     expect(
-      await screen.findByText(/If an account with that email exists, a password reset link has been generated/i),
+      await screen.findByRole('heading', { name: /Password Change/i }),
     ).toBeInTheDocument();
   });
 
-  it('validates and submits the reset password form', async () => {
+  it('validates and submits Password Change and redirects to Sign in', async () => {
     const resetSpy = vi
       .spyOn(authService, 'resetPasswordRequest')
       .mockResolvedValue({ message: 'Password has been reset successfully.' });
@@ -128,8 +130,20 @@ describe('Frontend Application', () => {
     const user = userEvent.setup();
     renderApp('/reset-password?token=reset-token-123');
 
-    await user.type(screen.getByLabelText(/New password/i), 'NewPassword1!');
-    await user.click(screen.getByRole('button', { name: /Update password/i }));
+    expect(
+      screen.getByRole('heading', { name: /Password Change/i }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^New password$/i), 'NewPassword1!');
+    await user.type(screen.getByLabelText(/Confirm password/i), 'Different1!');
+    await user.click(screen.getByRole('button', { name: /Change password/i }));
+
+    expect(await screen.findByText(/Passwords do not match/i)).toBeInTheDocument();
+    expect(resetSpy).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText(/Confirm password/i));
+    await user.type(screen.getByLabelText(/Confirm password/i), 'NewPassword1!');
+    await user.click(screen.getByRole('button', { name: /Change password/i }));
 
     await waitFor(() => {
       expect(resetSpy).toHaveBeenCalledWith({
@@ -137,7 +151,11 @@ describe('Frontend Application', () => {
         password: 'NewPassword1!',
       });
     });
-    expect(await screen.findByText(/Password has been reset successfully/i)).toBeInTheDocument();
+
+    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Password changed successfully\. Sign in with your new password\./i),
+    ).toBeInTheDocument();
   });
 
   it('validates registration form inputs on submit', async () => {

@@ -1,12 +1,12 @@
 import axios from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { forgotPasswordRequest, type ForgotPasswordPayload } from '../services/authService';
 
 export function ForgotPasswordPage() {
+  const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<string | null>(null);
 
   const {
     register,
@@ -16,10 +16,18 @@ export function ForgotPasswordPage() {
 
   const onSubmit = async (values: ForgotPasswordPayload) => {
     setServerError(null);
-    setConfirmation(null);
     try {
       const response = await forgotPasswordRequest(values);
-      setConfirmation(response.message);
+      const target = response.resetToken
+        ? `/reset-password?token=${encodeURIComponent(response.resetToken)}`
+        : '/reset-password';
+
+      navigate(target, {
+        state: {
+          email: values.email,
+          notice: response.message,
+        },
+      });
     } catch (error) {
       if (axios.isAxiosError(error)) {
         setServerError(error.response?.data?.error?.message ?? 'Unable to process request');
@@ -32,23 +40,14 @@ export function ForgotPasswordPage() {
   return (
     <section className="mx-auto max-w-md">
       <div className="wf-panel">
-        <h1>Reset your password</h1>
+        <h1>Forgot Password</h1>
         <p className="mt-2 text-sm text-muted">
-          Enter the email address for your account to generate a reset link.
+          Enter your email address to continue to password change.
         </p>
 
         {serverError && (
           <p role="alert" className="mt-4 border-l-4 border-error bg-paper-2 p-3 text-sm text-error">
             {serverError}
-          </p>
-        )}
-
-        {confirmation && (
-          <p
-            role="status"
-            className="mt-4 border-l-4 border-accent bg-paper-2 p-3 text-sm text-ink"
-          >
-            {confirmation}
           </p>
         )}
 

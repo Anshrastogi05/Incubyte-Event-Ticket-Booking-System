@@ -304,5 +304,28 @@ describe('Authentication Module', () => {
       });
       expect(badTokenRes.status).toBe(401);
     });
+
+    it('returns resetToken in development mode for an existing email so the Password Change UI can proceed', async () => {
+      const previousEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+      try {
+        const passwordHash = await hashPassword('OldPassword1!');
+        await userRepository.create({
+          name: 'Dev User',
+          email: 'dev@example.com',
+          passwordHash,
+          role: 'USER',
+        });
+
+        const res = await request(app)
+          .post('/api/auth/forgot-password')
+          .send({ email: 'dev@example.com' });
+
+        expect(res.status).toBe(200);
+        expect(res.body.resetToken).toBeTypeOf('string');
+      } finally {
+        process.env.NODE_ENV = previousEnv;
+      }
+    });
   });
 });
