@@ -8,6 +8,20 @@ interface PgErrorShape {
   detail?: string;
 }
 
+const DB_CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', '57P01']);
+
+function isDatabaseConnectionError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const candidate = err as { code?: unknown; errors?: unknown[] };
+  if (typeof candidate.code === 'string' && DB_CONNECTION_ERROR_CODES.has(candidate.code)) {
+    return true;
+  }
+  if (Array.isArray(candidate.errors)) {
+    return candidate.errors.some((nested) => isDatabaseConnectionError(nested));
+  }
+  return false;
+}
+
 export function errorHandler(
   err: unknown,
   _req: Request,
@@ -64,6 +78,16 @@ export function errorHandler(
       error: {
         code: 'FOREIGN_KEY_CONSTRAINT',
         message: 'Operation violates a referential integrity constraint',
+      },
+    });
+    return;
+  }
+
+  if (isDatabaseConnectionError(err)) {
+    res.status(503).json({
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database service is currently unavailable. Please verify PostgreSQL is running.',
       },
     });
     return;

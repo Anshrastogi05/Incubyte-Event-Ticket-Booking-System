@@ -45,4 +45,14 @@ export class PgUserRepository implements IUserRepository {
 
     return mapUserRow(row);
   }
+
+  async updatePassword(id: string, passwordHash: string): Promise<boolean> {
+    const updated = await this.db
+      .update(users)
+      .set({ passwordHash })
+      .where(eq(users.id, id))
+      .returning({ id: users.id });
+
+    return updated.length > 0;
+  }
 }

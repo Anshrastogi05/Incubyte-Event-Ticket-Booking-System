@@ -2,7 +2,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { AuthService } from '../services/authService';
-import { signAuthToken } from '../utils/jwt';
+import { signAuthToken, signPasswordResetToken } from '../utils/jwt';
 import { hashPassword } from '../utils/password';
 import { InMemoryEventRepository, InMemoryUserRepository } from './helpers/inMemoryRepositories';
 
@@ -212,6 +212,97 @@ describe('Authentication Module', () => {
         });
 
       expect(res.status).toBe(403);
+    });
+  });
+
+  describe('Forgot & Reset Password', () => {
+    it('returns generic 200 for both existing and unknown emails without exposing user existence', async () => {
+      const passwordHash = await hashPassword('Password123!');
+      await userRepository.create({
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        passwordHash,
+        role: 'USER',
+      });
+
+      const knownRes = await request(app)
+        .post('/api/auth/forgot-password')
+        .send({ email: 'JANE@example.com' });
+      const unknownRes = await request(app)
+        .post('/api/auth/forgot-password')
+        .send({ email: 'nobody@example.com' });
+
+      expect(knownRes.status).toBe(200);
+      expect(unknownRes.status).toBe(200);
+      expect(knownRes.body).toEqual(unknownRes.body);
+      expect(knownRes.body.token).toBeUndefined();
+    });
+
+    it('rejects invalid email on forgot-password with 400', async () => {
+      const res = await request(app)
+        .post('/api/auth/forgot-password')
+        .send({ email: 'not-an-email' });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('resets password with a valid single-use token and invalidates token reuse', async () => {
+      const passwordHash = await hashPassword('OldPassword1!');
+      const user = await userRepository.create({
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        passwordHash,
+        role: 'USER',
+      });
+
+      const resetToken = signPasswordResetToken(user);
+
+      const resetRes = await request(app).post('/api/auth/reset-password').send({
+        token: resetToken,
+        password: 'NewPassword1!',
+      });
+      expect(resetRes.status).toBe(200);
+
+      const oldLogin = await request(app).post('/api/auth/login').send({
+        email: 'jane@example.com',
+        password: 'OldPassword1!',
+      });
+      expect(oldLogin.status).toBe(401);
+
+      const newLogin = await request(app).post('/api/auth/login').send({
+        email: 'jane@example.com',
+        password: 'NewPassword1!',
+      });
+      expect(newLogin.status).toBe(200);
+
+      const reuseRes = await request(app).post('/api/auth/reset-password').send({
+        token: resetToken,
+        password: 'AnotherPassword1!',
+      });
+      expect(reuseRes.status).toBe(401);
+    });
+
+    it('rejects weak new password and invalid reset token', async () => {
+      const passwordHash = await hashPassword('OldPassword1!');
+      const user = await userRepository.create({
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        passwordHash,
+        role: 'USER',
+      });
+      const resetToken = signPasswordResetToken(user);
+
+      const weakRes = await request(app).post('/api/auth/reset-password').send({
+        token: resetToken,
+        password: '123',
+      });
+      expect(weakRes.status).toBe(400);
+
+      const badTokenRes = await request(app).post('/api/auth/reset-password').send({
+        token: 'invalid.reset.token',
+        password: 'NewPassword1!',
+      });
+      expect(badTokenRes.status).toBe(401);
     });
   });
 });

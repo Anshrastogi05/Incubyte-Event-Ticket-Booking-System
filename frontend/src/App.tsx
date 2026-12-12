@@ -1,20 +1,53 @@
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
+import { EventsShellPage } from './pages/EventsShellPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 export function App() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="wf-shell">
       <Navbar />
-      <main>
+      <main className="container py-10">
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/events" element={<EventsShellPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route
+            path="*"
+            element={
+              <section className="wf-panel max-w-lg">
+                <h1>Route not found</h1>
+                <p className="mt-2 text-sm text-muted">
+                  Choose Overview or Events from the top bar to continue.
+                </p>
+              </section>
+            }
+          />
         </Routes>
       </main>
+      <footer className="wf-footer">
+        <div className="container flex flex-wrap items-center justify-between gap-4">
+          <span>Incubyte Event Ticket Booking System</span>
+          <div className="flex items-center gap-4">
+            <Link to="/events" className="hover:text-ink">
+              Events
+            </Link>
+            <Link to="/login" className="hover:text-ink">
+              Sign in
+            </Link>
+            <Link to="/register" className="hover:text-ink">
+              Create account
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

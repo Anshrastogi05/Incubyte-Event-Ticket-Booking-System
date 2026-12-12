@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { type LoginPayload } from '../services/authService';
 
@@ -20,7 +20,7 @@ export function LoginPage() {
     setServerError(null);
     try {
       await login(values);
-      navigate('/');
+      navigate('/events');
     } catch (error) {
       if (axios.isAxiosError(error)) {
         setServerError(error.response?.data?.error?.message ?? 'Unable to sign in');
@@ -31,51 +31,85 @@ export function LoginPage() {
   };
 
   return (
-    <section className="mx-auto max-w-md px-4 py-12">
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-lg">
-        <h1 className="text-2xl font-semibold text-white">Sign In</h1>
+    <section className="mx-auto max-w-md">
+      <div className="wf-panel">
+        <h1>Sign in</h1>
+        <p className="mt-2 text-sm text-muted">
+          Enter your email and password to access upcoming events.
+        </p>
+
         {serverError && (
-          <p role="alert" className="mt-3 rounded-md bg-rose-950/60 p-3 text-sm text-rose-300">
+          <p role="alert" className="mt-4 border-l-4 border-error bg-paper-2 p-3 text-sm text-error">
             {serverError}
           </p>
         )}
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
           <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-slate-300">
-              Email
+            <label htmlFor="login-email" className="block text-sm font-medium text-ink">
+              Email address
             </label>
             <input
               id="login-email"
               type="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              aria-required="true"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby="login-email-msg"
               {...register('email', { required: 'Email is required' })}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="wf-input mt-1"
             />
-            {errors.email && <p className="mt-1 text-xs text-rose-400">{errors.email.message}</p>}
+            <p
+              id="login-email-msg"
+              className={`wf-field-message ${errors.email ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.email?.message ?? ''}
+            </p>
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-300">
-              Password
-            </label>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="login-password" className="block text-sm font-medium text-ink">
+                Password
+              </label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-ink underline hover:text-accent"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               id="login-password"
               type="password"
+              autoComplete="current-password"
+              aria-required="true"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby="login-password-msg"
               {...register('password', { required: 'Password is required' })}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="wf-input mt-1"
             />
-            {errors.password && (
-              <p className="mt-1 text-xs text-rose-400">{errors.password.message}</p>
-            )}
+            <p
+              id="login-password-msg"
+              className={`wf-field-message ${errors.password ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.password?.message ?? ''}
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
-            Sign In
+          <button type="submit" disabled={isSubmitting} className="wf-btn wf-btn--primary w-full">
+            {isSubmitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
+
+        <p className="mt-5 text-xs text-muted">
+          New here?{' '}
+          <Link to="/register" className="font-medium text-ink underline hover:text-accent">
+            Create an account
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );

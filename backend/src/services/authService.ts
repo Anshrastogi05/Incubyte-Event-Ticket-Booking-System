@@ -1,6 +1,12 @@
+import { env } from '../config/env';
 import { type IUserRepository, type UserRecord, type UserRole } from '../repositories/types';
-import { ConflictError, ForbiddenError, UnauthorizedError } from '../utils/errors';
-import { signAuthToken } from '../utils/jwt';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../utils/errors';
+import {
+  decodePasswordResetTokenUserId,
+  signAuthToken,
+  signPasswordResetToken,
+  verifyPasswordResetToken,
+} from '../utils/jwt';
 import { hashPassword, verifyPassword } from '../utils/password';
 
 export interface SafeUser {
@@ -87,6 +93,40 @@ export class AuthService {
     return {
       user: toSafeUser(user),
       token,
+    };
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.userRepository.findByEmail(normalizedEmail);
+
+    if (user && env.NODE_ENV === 'development') {
+      const token = signPasswordResetToken(user);
+      const resetUrl = `${env.CORS_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
+      console.info(`[Password Reset] ${user.email}: ${resetUrl}`);
+    }
+
+    return {
+      message: 'If an account with that email exists, a password reset link has been generated.',
+    };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    const userId = decodePasswordResetTokenUserId(token);
+    const user = await this.userRepository.findById(userId);
+    if (!user) {
+      throw new UnauthorizedError('Invalid or expired password reset token');
+    }
+
+    verifyPasswordResetToken(token, user.passwordHash);
+    const newPasswordHash = await hashPassword(newPassword);
+    const updated = await this.userRepository.updatePassword(user.id, newPasswordHash);
+    if (!updated) {
+      throw new NotFoundError('Account not found');
+    }
+
+    return {
+      message: 'Password has been reset successfully.',
     };
   }
 }

@@ -8,6 +8,8 @@ export function createAuthRouter(authService: AuthService): Router {
 
   router.post('/register', controller.register);
   router.post('/login', controller.login);
+  router.post('/forgot-password', controller.forgotPassword);
+  router.post('/reset-password', controller.resetPassword);
 
   return router;
 }

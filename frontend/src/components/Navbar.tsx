@@ -1,43 +1,51 @@
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export function Navbar() {
   const { user, logout } = useAuth();
 
   return (
-    <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-        <Link to="/" className="text-lg font-semibold tracking-tight text-indigo-400">
-          Incubyte Event Ticket Booking
-        </Link>
-        <nav className="flex items-center gap-4 text-sm">
+    <header className="wf-header">
+      <div className="container wf-header-inner">
+        <div className="flex flex-wrap items-center gap-6">
+          <Link
+            to="/"
+            aria-label="Incubyte Events home"
+            className="text-base font-extrabold tracking-tight text-paper no-underline"
+          >
+            Incubyte Events
+          </Link>
+          <nav aria-label="Primary navigation" className="flex items-center gap-4">
+            <NavLink to="/" end className="wf-nav-link">
+              Overview
+            </NavLink>
+            <NavLink to="/events" className="wf-nav-link">
+              Events
+            </NavLink>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-3 text-sm">
           {user ? (
             <>
-              <span className="text-slate-300">
+              <span className="text-paper-2">
                 {user.name} ({user.role})
               </span>
-              <button
-                type="button"
-                onClick={logout}
-                className="rounded-md border border-slate-700 px-3 py-1.5 text-slate-200 hover:bg-slate-800"
-              >
-                Sign Out
+              <button type="button" onClick={logout} className="wf-btn wf-btn--header">
+                Sign out
               </button>
             </>
           ) : (
             <>
-              <Link to="/login" className="text-slate-300 hover:text-white">
-                Sign In
-              </Link>
-              <Link
-                to="/register"
-                className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-              >
+              <NavLink to="/login" className="wf-nav-link">
+                Sign in
+              </NavLink>
+              <Link to="/register" className="wf-btn wf-btn--header">
                 Register
               </Link>
             </>
           )}
-        </nav>
+        </div>
       </div>
     </header>
   );

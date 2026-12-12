@@ -35,6 +35,13 @@ export class InMemoryUserRepository implements IUserRepository {
     return { ...record };
   }
 
+  async updatePassword(id: string, passwordHash: string): Promise<boolean> {
+    const index = this.items.findIndex((user) => user.id === id);
+    if (index === -1) return false;
+    this.items[index] = { ...this.items[index], passwordHash };
+    return true;
+  }
+
   clear(): void {
     this.items.length = 0;
   }

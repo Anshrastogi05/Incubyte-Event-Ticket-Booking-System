@@ -6,6 +6,6 @@ export default defineConfig({
   out: './src/db/migrations',
   dialect: 'postgresql',
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5435/event_ticket_booking',
+    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:5432/event_ticket_booking',
   },
 });

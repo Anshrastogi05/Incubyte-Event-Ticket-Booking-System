@@ -39,6 +39,21 @@ describe('Middleware, Health & Seed Safeguards', () => {
     expect(JSON.stringify(boomRes.body)).not.toContain('sensitive internal detail');
   });
 
+  it('maps database connection refused AggregateError to 503 without leaking details', async () => {
+    const testApp = express();
+    testApp.get('/db-down', (_req, _res, next) => {
+      const connErr = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), {
+        code: 'ECONNREFUSED',
+      });
+      next(new AggregateError([connErr], 'ECONNREFUSED'));
+    });
+    testApp.use(errorHandler);
+
+    const res = await request(testApp).get('/db-down');
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('DATABASE_UNAVAILABLE');
+  });
+
   it('rejects seedAdmin when admin environment variables are missing', async () => {
     await expect(seedAdmin({})).rejects.toThrow(/Invalid admin seed environment variables/);
   });

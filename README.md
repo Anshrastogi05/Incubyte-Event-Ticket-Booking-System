@@ -12,28 +12,43 @@ Incremental full-stack event ticket booking system built with a modular monolith
 
 ## Local Setup
 
-1. Start PostgreSQL (via local PostgreSQL or Docker):
+1. Start PostgreSQL (via Docker Compose or local PostgreSQL):
    ```bash
    docker compose up -d
    ```
 2. Configure environment variables:
-   - Copy `backend/.env.example` to `backend/.env` and update `DATABASE_URL`, `JWT_SECRET`, and `ADMIN_*` values.
-   - Copy `frontend/.env.example` to `frontend/.env`.
+   - Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, and `ADMIN_*`.
+   - Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=http://localhost:5000/api`).
 3. Run database migrations and seed the admin account:
    ```bash
    cd backend
    npm run db:migrate
    npm run db:seed
    ```
-4. Run tests and development servers:
+4. Start backend and frontend development servers:
    ```bash
-   # Backend
+   # Backend (http://localhost:5000)
    cd backend
-   npm test
    npm run dev
 
-   # Frontend
+   # Frontend (http://localhost:5173)
    cd frontend
-   npm test
    npm run dev
    ```
+5. Run test suites:
+   ```bash
+   cd backend && npm test
+   cd frontend && npm test
+   ```
+
+## Phase 1 API Endpoints
+
+- `GET /api/health` — Public health check
+- `POST /api/auth/register` — Register a `USER` account
+- `POST /api/auth/login` — Authenticate and receive JWT
+- `GET /api/events` — List upcoming events (Authenticated)
+- `GET /api/events/search` — Search events by name, venue, category, date range, and price range (Authenticated)
+- `POST /api/events` — Create event (`ADMIN` only)
+- `PUT /api/events/:id` — Update event (`ADMIN` only)
+- `DELETE /api/events/:id` — Delete unbooked event (`ADMIN` only)
+- `POST /api/events/:id/add-seats` — Safely increment available seats (`ADMIN` only)

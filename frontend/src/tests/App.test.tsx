@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { AuthProvider } from '../context/AuthContext';
+import * as authService from '../services/authService';
+import * as eventService from '../services/eventService';
 
 function renderApp(initialRoute = '/') {
   return render(
@@ -15,30 +17,134 @@ function renderApp(initialRoute = '/') {
   );
 }
 
-describe('Frontend Phase 1 Shell & Auth Forms', () => {
-  it('renders the application header and Phase 1 landing page', () => {
-    renderApp('/');
-    expect(
-      screen.getByRole('heading', { name: /Incubyte Event Ticket Booking System/i }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /Sign In/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('link', { name: /Register/i })).toBeInTheDocument();
+describe('Frontend Application', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('validates login form inputs on submit', async () => {
+  it('renders clean landing page and navigation without health check or phase labels', () => {
+    renderApp('/');
+
+    expect(
+      screen.getByRole('heading', { name: /Live events, clear seating/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Events' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: /Sign in/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: /Register|Create account/i }).length).toBeGreaterThanOrEqual(1);
+
+    expect(screen.queryByText(/API online/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/API unavailable/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Service status/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Phase 1/i)).not.toBeInTheDocument();
+  });
+
+  it('shows sign-in guidance on /events when unauthenticated', () => {
+    const eventsSpy = vi.spyOn(eventService, 'fetchUpcomingEvents');
+
+    renderApp('/events');
+
+    expect(screen.getByRole('heading', { name: /Events schedule/i })).toBeInTheDocument();
+    expect(screen.getByText(/Sign in to view upcoming events/i)).toBeInTheDocument();
+    expect(eventsSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders upcoming events inside /events when authenticated', async () => {
+    window.localStorage.setItem('auth_token', 'test-jwt-token');
+    window.localStorage.setItem(
+      'auth_user',
+      JSON.stringify({
+        id: 'u-1',
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        role: 'USER',
+        createdAt: new Date().toISOString(),
+      }),
+    );
+
+    vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue([
+      {
+        id: 'e-1',
+        eventCode: 'CONF-101',
+        name: 'Systems Architecture Forum',
+        venue: 'Hall B, Bengaluru',
+        category: 'Engineering',
+        eventDate: '2027-03-14T10:00:00.000Z',
+        ticketPrice: 499,
+        availableSeats: 120,
+      },
+    ]);
+
+    renderApp('/events');
+
+    await waitFor(() => {
+      expect(screen.getByText(/Systems Architecture Forum/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/CONF-101/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hall B, Bengaluru/i)).toBeInTheDocument();
+  });
+
+  it('includes Forgot password link on /login and validates login inputs', async () => {
     const user = userEvent.setup();
     renderApp('/login');
 
-    await user.click(screen.getByRole('button', { name: /Sign In/i }));
+    const forgotLink = screen.getByRole('link', { name: /Forgot password\?/i });
+    expect(forgotLink).toHaveAttribute('href', '/forgot-password');
+
+    await user.click(screen.getByRole('button', { name: /Sign in/i }));
     expect(await screen.findByText(/Email is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/Password is required/i)).toBeInTheDocument();
   });
 
-  it('validates register form inputs on submit', async () => {
+  it('validates and submits the forgot password form', async () => {
+    const forgotSpy = vi
+      .spyOn(authService, 'forgotPasswordRequest')
+      .mockResolvedValue({
+        message: 'If an account with that email exists, a password reset link has been generated.',
+      });
+
+    const user = userEvent.setup();
+    renderApp('/forgot-password');
+
+    await user.click(screen.getByRole('button', { name: /Send reset link/i }));
+    expect(await screen.findByText(/Email is required/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Email address/i), 'asha@example.com');
+    await user.click(screen.getByRole('button', { name: /Send reset link/i }));
+
+    await waitFor(() => {
+      expect(forgotSpy).toHaveBeenCalledWith({ email: 'asha@example.com' });
+    });
+    expect(
+      await screen.findByText(/If an account with that email exists, a password reset link has been generated/i),
+    ).toBeInTheDocument();
+  });
+
+  it('validates and submits the reset password form', async () => {
+    const resetSpy = vi
+      .spyOn(authService, 'resetPasswordRequest')
+      .mockResolvedValue({ message: 'Password has been reset successfully.' });
+
+    const user = userEvent.setup();
+    renderApp('/reset-password?token=reset-token-123');
+
+    await user.type(screen.getByLabelText(/New password/i), 'NewPassword1!');
+    await user.click(screen.getByRole('button', { name: /Update password/i }));
+
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledWith({
+        token: 'reset-token-123',
+        password: 'NewPassword1!',
+      });
+    });
+    expect(await screen.findByText(/Password has been reset successfully/i)).toBeInTheDocument();
+  });
+
+  it('validates registration form inputs on submit', async () => {
     const user = userEvent.setup();
     renderApp('/register');
 
-    await user.click(screen.getByRole('button', { name: /Create Account/i }));
+    await user.click(screen.getByRole('button', { name: /Create account/i }));
     expect(await screen.findByText(/Name is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/Email is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/Password must be at least 8 characters/i)).toBeInTheDocument();

@@ -5,41 +5,63 @@ export function HomePage() {
   const { user } = useAuth();
 
   return (
-    <section className="mx-auto max-w-4xl px-4 py-12">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl">
-        <span className="inline-block rounded-full bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-          Phase 1 Foundation
-        </span>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight text-white">
-          Incubyte Event Ticket Booking System
-        </h1>
-        <p className="mt-3 text-slate-300">
-          Modular monolithic foundation with PostgreSQL + Drizzle ORM schema, JWT authentication,
-          role-based authorization, and Event Management APIs.
-        </p>
+    <div className="space-y-12">
+      <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
+        <section className="lg:col-span-7 space-y-6">
+          <h1>Live events, clear seating.</h1>
+          <p className="lead text-ink-2">
+            Browse upcoming events, check real-time seat availability, and manage your account.
+          </p>
 
-        {user ? (
-          <div className="mt-6 rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-4 text-sm text-emerald-200">
-            Signed in as <strong>{user.name}</strong> ({user.email}) &mdash; Role:{' '}
-            <strong>{user.role}</strong>.
-          </div>
-        ) : (
-          <div className="mt-6 flex gap-3">
-            <Link
-              to="/login"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-            >
-              Sign In
-            </Link>
-            <Link
-              to="/register"
-              className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
-            >
-              Create Account
-            </Link>
-          </div>
-        )}
+          {user ? (
+            <div className="wf-well border-l-4 border-accent space-y-3">
+              <p className="text-sm text-ink">
+                Signed in as <strong>{user.name}</strong> ({user.email}).
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link to="/events" className="wf-btn wf-btn--primary">
+                  Open schedule
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <Link to="/events" className="wf-btn wf-btn--primary">
+                Browse events
+              </Link>
+              <Link to="/login" className="wf-btn wf-btn--secondary">
+                Sign in
+              </Link>
+              <Link to="/register" className="wf-btn wf-btn--secondary">
+                Create account
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <aside className="lg:col-span-5">
+          <dl className="wf-directory">
+            <div className="wf-directory-row">
+              <dt className="text-sm font-extrabold text-ink">Upcoming schedule</dt>
+              <dd className="text-sm text-ink-2">
+                Concerts, conferences, and workshops listed in chronological order.
+              </dd>
+            </div>
+            <div className="wf-directory-row">
+              <dt className="text-sm font-extrabold text-ink">Seat inventory</dt>
+              <dd className="text-sm text-ink-2">
+                Ticket prices and remaining seats shown directly beside every venue.
+              </dd>
+            </div>
+            <div className="wf-directory-row">
+              <dt className="text-sm font-extrabold text-ink">Account access</dt>
+              <dd className="text-sm text-ink-2">
+                Sign in, register a new account, or recover your password from the sign-in screen.
+              </dd>
+            </div>
+          </dl>
+        </aside>
       </div>
-    </section>
+    </div>
   );
 }

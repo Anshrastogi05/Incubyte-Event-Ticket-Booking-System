@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { type RegisterPayload } from '../services/authService';
 
@@ -20,7 +20,7 @@ export function RegisterPage() {
     setServerError(null);
     try {
       await registerUser(values);
-      navigate('/');
+      navigate('/events');
     } catch (error) {
       if (axios.isAxiosError(error)) {
         setServerError(error.response?.data?.error?.message ?? 'Unable to create account');
@@ -31,48 +31,77 @@ export function RegisterPage() {
   };
 
   return (
-    <section className="mx-auto max-w-md px-4 py-12">
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-lg">
-        <h1 className="text-2xl font-semibold text-white">Create Account</h1>
+    <section className="mx-auto max-w-md">
+      <div className="wf-panel">
+        <h1>Create account</h1>
+        <p className="mt-2 text-sm text-muted">
+          Create an account to view upcoming events and manage tickets.
+        </p>
+
         {serverError && (
-          <p role="alert" className="mt-3 rounded-md bg-rose-950/60 p-3 text-sm text-rose-300">
+          <p role="alert" className="mt-4 border-l-4 border-error bg-paper-2 p-3 text-sm text-error">
             {serverError}
           </p>
         )}
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
           <div>
-            <label htmlFor="reg-name" className="block text-sm font-medium text-slate-300">
-              Name
+            <label htmlFor="reg-name" className="block text-sm font-medium text-ink">
+              Full name
             </label>
             <input
               id="reg-name"
               type="text"
+              autoComplete="name"
+              placeholder="Asha Rao"
+              aria-required="true"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby="reg-name-msg"
               {...register('name', { required: 'Name is required' })}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="wf-input mt-1"
             />
-            {errors.name && <p className="mt-1 text-xs text-rose-400">{errors.name.message}</p>}
+            <p
+              id="reg-name-msg"
+              className={`wf-field-message ${errors.name ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.name?.message ?? ''}
+            </p>
           </div>
 
           <div>
-            <label htmlFor="reg-email" className="block text-sm font-medium text-slate-300">
-              Email
+            <label htmlFor="reg-email" className="block text-sm font-medium text-ink">
+              Email address
             </label>
             <input
               id="reg-email"
               type="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              aria-required="true"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby="reg-email-msg"
               {...register('email', { required: 'Email is required' })}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="wf-input mt-1"
             />
-            {errors.email && <p className="mt-1 text-xs text-rose-400">{errors.email.message}</p>}
+            <p
+              id="reg-email-msg"
+              className={`wf-field-message ${errors.email ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.email?.message ?? ''}
+            </p>
           </div>
 
           <div>
-            <label htmlFor="reg-password" className="block text-sm font-medium text-slate-300">
+            <label htmlFor="reg-password" className="block text-sm font-medium text-ink">
               Password
             </label>
             <input
               id="reg-password"
               type="password"
+              autoComplete="new-password"
+              aria-required="true"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby="reg-password-msg"
               {...register('password', {
                 required: 'Password must be at least 8 characters',
                 minLength: {
@@ -80,21 +109,28 @@ export function RegisterPage() {
                   message: 'Password must be at least 8 characters',
                 },
               })}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="wf-input mt-1"
             />
-            {errors.password && (
-              <p className="mt-1 text-xs text-rose-400">{errors.password.message}</p>
-            )}
+            <p
+              id="reg-password-msg"
+              className={`wf-field-message ${errors.password ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.password?.message ?? 'Minimum 8 characters with uppercase, lowercase, and a digit.'}
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
-            Create Account
+          <button type="submit" disabled={isSubmitting} className="wf-btn wf-btn--primary w-full">
+            {isSubmitting ? 'Creating account...' : 'Create account'}
           </button>
         </form>
+
+        <p className="mt-5 text-xs text-muted">
+          Already registered?{' '}
+          <Link to="/login" className="font-medium text-ink underline hover:text-accent">
+            Sign in
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );
