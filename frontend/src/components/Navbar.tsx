@@ -22,6 +22,11 @@ export function Navbar() {
             <NavLink to="/events" className="wf-nav-link">
               Events
             </NavLink>
+            {user && (
+              <NavLink to="/bookings" className="wf-nav-link">
+                My Bookings
+              </NavLink>
+            )}
           </nav>
         </div>
 

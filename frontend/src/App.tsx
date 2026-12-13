@@ -1,9 +1,10 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
-import { EventsShellPage } from './pages/EventsShellPage';
+import { EventsPage } from './pages/EventsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
@@ -14,7 +15,8 @@ export function App() {
       <main className="container py-10">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/events" element={<EventsShellPage />} />
+          <Route path="/events" element={<EventsPage />} />
+          <Route path="/bookings" element={<MyBookingsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

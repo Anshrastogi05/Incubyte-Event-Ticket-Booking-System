@@ -17,6 +17,13 @@ Incremental full-stack event ticket booking system built with a modular monolith
 - [Booking & Cancellation Flow](docs/BOOKING-FLOW.md)
 - [Phase Status Tracker](PHASE_STATUS.md)
 
+## Frontend Routes
+
+- `/` — Overview landing page
+- `/events` — Upcoming event discovery, multi-field search (`GET /api/events/search`), inline event details, and authenticated ticket booking (`POST /api/events/:id/book`)
+- `/bookings` — Authenticated **My Bookings** history (`GET /api/bookings/me`) with confirmation-gated cancellation (`POST /api/bookings/:id/cancel`)
+- `/login`, `/register`, `/forgot-password`, `/reset-password` — Authentication and password recovery flows
+
 ## Local Setup
 
 1. Start PostgreSQL (local PostgreSQL on `127.0.0.1:5432`, or Docker Compose on `127.0.0.1:5435`).

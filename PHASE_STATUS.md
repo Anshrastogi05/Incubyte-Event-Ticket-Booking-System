@@ -28,5 +28,21 @@
 - **Frontend Scope**:
   - Intentionally kept free of complete booking/My Bookings/cancellation/admin UI, which belong to Phases 3–4.
 
-## Phase 3–4: Pending User Approval
-- Stopped after Phase 2 awaiting user review, verification, and explicit approval.
+## Phase 3 (75% — User Event Discovery, Booking Experience & My Bookings UI): COMPLETED (Awaiting Review)
+
+### Implemented Scope
+- **User Dashboard / Event Discovery (`/events`)**:
+  - Fetches upcoming events from `GET /api/events` and queries filters via `GET /api/events/search` (`name`, `venue`, `category`, `startDate`, `endDate`, `minPrice`, `maxPrice`).
+  - Client-side sorting (soonest date, latest date, price low/high, most available seats) and inline **Event Details Panel** (`EventDetailsPanel.tsx`) displaying event code, category, venue, date/time, ticket price, and availability.
+  - Past and sold-out events disable booking controls cleanly; supports loading, error, retry, and empty states.
+- **Event Booking Experience (`BookingForm.tsx`, `bookingService.ts`)**:
+  - Authenticated ticket quantity input using React Hook Form with frontend positive-integer and available-seat validation plus live display-only estimated total (`ticketPrice * tickets`; backend remains source of truth).
+  - Submits `POST /api/events/:id/book`, prevents duplicate submissions while `isSubmitting`, displays server conflict (`409`) and error messages, and refreshes `/events` availability after successful booking.
+- **My Bookings Page (`/bookings`, `MyBookingsPage.tsx`)**:
+  - Authenticated route (linked in `Navbar` when signed in) displaying the logged-in user's bookings from `GET /api/bookings/me` ordered newest first (Booking ID, event code/category/name/venue, event date, tickets, total price, booking date, status).
+  - Inline confirmation prompt (`Confirm cancellation` / `Keep booking`) before calling `POST /api/bookings/:id/cancel`; disables cancellation for `CANCELLED` bookings and events that have already started; refreshes bookings from the server after cancellation without client-side seat restoration.
+- **Frontend Tests & UI Quality**:
+  - Added `EventsDiscovery.test.tsx`, `BookingExperience.test.tsx`, and `MyBookings.test.tsx` (16 total RTL tests across 4 files), Vite production build, and Hallmark `sloplint` checks.
+
+## Phase 4: Pending User Approval
+- Stopped after Phase 3 awaiting user review, verification, and explicit approval.
