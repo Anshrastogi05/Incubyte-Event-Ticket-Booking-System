@@ -43,9 +43,9 @@
   - Inline confirmation prompt (`Confirm cancellation` / `Keep booking`) before calling `POST /api/bookings/:id/cancel`; disables cancellation for `CANCELLED` bookings and events that have already started; refreshes bookings from the server after cancellation without client-side seat restoration.
 - **Frontend Tests & UI Quality**:
   - Added `EventsDiscovery.test.tsx`, `BookingExperience.test.tsx`, `MyBookings.test.tsx`, `AdminDashboard.test.tsx`, `AdminEventActions.test.tsx`, and `OverviewDashboard.test.tsx` (23 total RTL tests across 7 files), Vite production build, and Hallmark `sloplint` checks.
-- **Single Active Booking Per Event & Public Schedule (`/`, `/events`, `0001_aspiring_synch.sql`)**:
-  - Enforced one active (`CONFIRMED`) booking per user and event in PostgreSQL via partial unique index `bookings_user_event_active_uidx` and transactional checks (allowing rebooking only after cancellation).
-  - Updated `BookingForm.tsx` and `EventsPage.tsx` to display **Already Booked** status, disabled booking controls, existing booking details, and a **View in My Bookings** link for booked events.
+- **Repeat Event Ticket Booking & Public Schedule (`/`, `/events`, `/bookings`, `0002_cool_molly_hayes.sql`)**:
+  - Updated `0002_cool_molly_hayes.sql` and booking repositories so users can book additional tickets for the same event in separate confirmed transactions while preventing overselling.
+  - Updated `BookingForm.tsx`, `EventsPage.tsx`, and `MyBookingsPage.tsx` to replace `"Already Booked"` blocking with **Book more ticket**, linking directly to `/events?eventId=<id>&bookMore=1` so users can immediately buy additional tickets for a previously booked show.
   - Opened `GET /api/events` and `GET /api/events/search` for public schedule browsing, added `AuthPromptDialog.tsx` (`Sign in` / `Register`) when signed-out users attempt to book, and upgraded `/` Overview for multi-event starring (`starred_events_<scope>`) and direct `/events?eventId=<id>` navigation.
   - Enabled direct email-based password reset alongside existing token support (`ResetPasswordPage.tsx`, `AuthService.resetPassword`).
 - **Admin Dashboard (`/admin`, `AdminDashboardPage.tsx`, `AdminEventForm.tsx`, `GET /api/admin/overview`)**:

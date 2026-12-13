@@ -1,0 +1,1 @@
+DROP INDEX "bookings_user_event_active_uidx";

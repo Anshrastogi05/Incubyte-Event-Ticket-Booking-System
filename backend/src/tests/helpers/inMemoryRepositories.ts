@@ -200,17 +200,6 @@ export class InMemoryBookingRepository implements IBookingRepository {
     if (event.eventDate.getTime() <= now.getTime()) {
       throw new BadRequestError('Cannot book tickets for a past event');
     }
-
-    const existingActive = this.items.find(
-      (item) =>
-        item.userId === input.userId &&
-        item.eventId === input.eventId &&
-        item.status === 'CONFIRMED',
-    );
-    if (existingActive) {
-      throw new ConflictError('You already have an active booking for this event');
-    }
-
     if (event.availableSeats === 0) {
       throw new ConflictError('Event is sold out');
     }

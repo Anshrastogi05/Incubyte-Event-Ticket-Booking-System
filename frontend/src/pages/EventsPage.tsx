@@ -39,6 +39,7 @@ export function EventsPage() {
   const { user, token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlEventId = searchParams.get('eventId');
+  const urlBookMore = searchParams.get('bookMore') === '1';
 
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [myBookings, setMyBookings] = useState<BookingWithEvent[]>([]);
@@ -62,9 +63,10 @@ export function EventsPage() {
       setSelectedEventId(eventId);
       if (eventId) {
         setSearchParams({ eventId }, { replace: true });
-      } else if (searchParams.has('eventId')) {
+      } else if (searchParams.has('eventId') || searchParams.has('bookMore')) {
         const next = new URLSearchParams(searchParams);
         next.delete('eventId');
+        next.delete('bookMore');
         setSearchParams(next, { replace: true });
       }
     },
@@ -380,6 +382,7 @@ export function EventsPage() {
                     key={selectedEvent.id}
                     event={selectedEvent}
                     existingBooking={activeBookingByEventId.get(selectedEvent.id) ?? null}
+                    initialShowForm={urlBookMore}
                     onBookingCreated={(booking) => {
                       setMyBookings((prev) => [
                         {

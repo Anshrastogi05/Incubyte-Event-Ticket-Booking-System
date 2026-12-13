@@ -127,10 +127,14 @@ describe('Task 3.3 — My Bookings Page', () => {
     expect(screen.getByText('Legacy Monolith Retro')).toBeInTheDocument();
     expect(screen.getByText('Winter Jazz Night')).toBeInTheDocument();
 
-    // Upcoming CONFIRMED booking has enabled Cancel action
+    // Upcoming CONFIRMED booking has enabled Cancel action and Book more ticket redirect link
     const upcomingCard = screen.getByTestId('booking-card-bk-upcoming-1');
     const upcomingCancelBtn = within(upcomingCard).getByRole('button', { name: /Cancel booking/i });
     expect(upcomingCancelBtn).toBeEnabled();
+    expect(within(upcomingCard).getByRole('link', { name: /Book more ticket/i })).toHaveAttribute(
+      'href',
+      '/events?eventId=ev-1&bookMore=1',
+    );
 
     // Past CONFIRMED booking cannot be cancelled
     const pastCard = screen.getByTestId('booking-card-bk-past-2');

@@ -15,7 +15,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:synthetic": "tsx src/db/seedSynthetic.ts",
-    "db:studio": "drizzle-kit studio --port 4983"
+    "db:studio": "drizzle-kit studio --port 5000"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
