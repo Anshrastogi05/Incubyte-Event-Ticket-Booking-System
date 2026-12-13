@@ -68,6 +68,11 @@ export class PgEventRepository implements IEventRepository {
     return rows.map(mapEventRow);
   }
 
+  async findAll(): Promise<EventRecord[]> {
+    const rows = await this.db.select().from(events).orderBy(asc(events.eventDate));
+    return rows.map(mapEventRow);
+  }
+
   async search(filters: EventSearchFilters): Promise<EventRecord[]> {
     const conditions: SQL[] = [];
 

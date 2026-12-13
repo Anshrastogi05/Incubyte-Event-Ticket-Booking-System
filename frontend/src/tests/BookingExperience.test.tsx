@@ -105,10 +105,19 @@ describe('Task 3.2 — Event Booking Experience', () => {
     expect(await screen.findByText(/Booking confirmed/i)).toBeInTheDocument();
     expect(screen.getByText(/b-101/i)).toBeInTheDocument();
 
+    expect(screen.queryByRole('button', { name: /Confirm booking/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Number of tickets/i)).not.toBeInTheDocument();
+    const anotherBookingBtn = screen.getByRole('button', { name: /Book more tickets/i });
+    expect(anotherBookingBtn).toBeInTheDocument();
+
     await waitFor(() => {
       expect(upcomingSpy).toHaveBeenCalledTimes(2);
     });
     expect(screen.getByText(/3 seats available/i)).toBeInTheDocument();
+
+    await user.click(anotherBookingBtn);
+    expect(screen.getByLabelText(/Number of tickets/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Confirm booking/i })).toBeInTheDocument();
   });
 
   it('prevents duplicate submissions while processing and handles 409 seat conflicts', async () => {

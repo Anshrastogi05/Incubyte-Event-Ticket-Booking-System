@@ -19,9 +19,10 @@ Incremental full-stack event ticket booking system built with a modular monolith
 
 ## Frontend Routes
 
-- `/` — Overview landing page
-- `/events` — Upcoming event discovery, multi-field search (`GET /api/events/search`), inline event details, and authenticated ticket booking (`POST /api/events/:id/book`)
+- `/` — Overview command board with real-time upcoming schedule, live countdown spotlight, category filters, and per-user starred event pinning
+- `/events` — Upcoming event discovery, multi-field search (`GET /api/events/search`), inline event details, and single-submission authenticated ticket booking (`POST /api/events/:id/book`)
 - `/bookings` — Authenticated **My Bookings** history (`GET /api/bookings/me`) with confirmation-gated cancellation (`POST /api/bookings/:id/cancel`)
+- `/admin` — Administrator-only **Admin Dashboard** displaying live PostgreSQL overview metrics (`GET /api/admin/overview`) and Event Management controls (`Create`, `Edit`, `View details`, `Add seats`, `Delete`)
 - `/login`, `/register`, `/forgot-password`, `/reset-password` — Authentication and password recovery flows
 
 ## Local Setup

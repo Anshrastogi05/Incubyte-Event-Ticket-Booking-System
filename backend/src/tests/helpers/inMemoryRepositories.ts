@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   type BookingRecord,
+  type BookingSystemSummary,
   type BookingWithEventRecord,
   type CancelBookingTransactionalInput,
   type CreateBookingTransactionalInput,
@@ -86,6 +87,12 @@ export class InMemoryEventRepository implements IEventRepository {
   async findUpcoming(referenceDate: Date = new Date()): Promise<EventRecord[]> {
     return this.items
       .filter((event) => event.eventDate.getTime() >= referenceDate.getTime())
+      .sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime())
+      .map((event) => ({ ...event }));
+  }
+
+  async findAll(): Promise<EventRecord[]> {
+    return [...this.items]
       .sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime())
       .map((event) => ({ ...event }));
   }
@@ -276,6 +283,32 @@ export class InMemoryBookingRepository implements IBookingRepository {
       });
     }
     return results;
+  }
+
+  async getSystemSummary(): Promise<BookingSystemSummary> {
+    let confirmedBookings = 0;
+    let cancelledBookings = 0;
+    let totalTicketsBooked = 0;
+    const confirmedTicketsByEvent: Record<string, number> = {};
+
+    for (const booking of this.items) {
+      if (booking.status === 'CONFIRMED') {
+        confirmedBookings += 1;
+        totalTicketsBooked += booking.tickets;
+        confirmedTicketsByEvent[booking.eventId] =
+          (confirmedTicketsByEvent[booking.eventId] ?? 0) + booking.tickets;
+      } else {
+        cancelledBookings += 1;
+      }
+    }
+
+    return {
+      totalBookings: this.items.length,
+      confirmedBookings,
+      cancelledBookings,
+      totalTicketsBooked,
+      confirmedTicketsByEvent,
+    };
   }
 
   clear(): void {

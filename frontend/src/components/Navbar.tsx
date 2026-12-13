@@ -27,6 +27,11 @@ export function Navbar() {
                 My Bookings
               </NavLink>
             )}
+            {user?.role === 'ADMIN' && (
+              <NavLink to="/admin" className="wf-nav-link">
+                Admin
+              </NavLink>
+            )}
           </nav>
         </div>
 

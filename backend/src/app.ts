@@ -12,9 +12,11 @@ import {
   type IUserRepository,
 } from './repositories/types';
 import { PgUserRepository } from './repositories/userRepository';
+import { createAdminRouter } from './routes/adminRoutes';
 import { createAuthRouter } from './routes/authRoutes';
 import { createBookingRouter } from './routes/bookingRoutes';
 import { createEventRouter } from './routes/eventRoutes';
+import { AdminService } from './services/adminService';
 import { AuthService } from './services/authService';
 import { BookingService } from './services/bookingService';
 import { EventService } from './services/eventService';
@@ -43,6 +45,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   const authService = new AuthService(userRepository);
   const eventService = new EventService(eventRepository);
   const bookingService = new BookingService(bookingRepository);
+  const adminService = new AdminService(eventRepository, bookingRepository);
   const bookingController = new BookingController(bookingService);
 
   app.get('/api/health', (_req, res) => {
@@ -52,6 +55,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/api/auth', createAuthRouter(authService));
   app.use('/api/events', createEventRouter(eventService, bookingController));
   app.use('/api/bookings', createBookingRouter(bookingController));
+  app.use('/api/admin', createAdminRouter(adminService));
 
   app.use((_req, res) => {
     res.status(404).json({

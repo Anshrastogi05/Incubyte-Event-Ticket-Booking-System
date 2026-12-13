@@ -5,9 +5,15 @@ interface EventDetailsPanelProps {
   event: EventSummary;
   onClose: () => void;
   bookingSlot?: ReactNode;
+  detailsSlot?: ReactNode;
 }
 
-export function EventDetailsPanel({ event, onClose, bookingSlot }: EventDetailsPanelProps) {
+export function EventDetailsPanel({
+  event,
+  onClose,
+  bookingSlot,
+  detailsSlot,
+}: EventDetailsPanelProps) {
   const past = isEventPast(event.eventDate);
   const soldOut = event.availableSeats <= 0;
   const statusLabel = past ? 'Past event' : soldOut ? 'Sold out' : `${event.availableSeats} seats available`;
@@ -55,6 +61,8 @@ export function EventDetailsPanel({ event, onClose, bookingSlot }: EventDetailsP
           </dd>
         </div>
       </dl>
+
+      {detailsSlot ?? null}
 
       {past ? (
         <p className="wf-well text-sm text-ink-2">

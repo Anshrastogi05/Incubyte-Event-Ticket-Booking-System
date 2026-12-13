@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { bookEventTickets, type BookingRecord } from '../services/bookingService';
@@ -21,6 +21,7 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
   const {
     register,
     watch,
+    reset,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<BookingFormValues>({
@@ -28,6 +29,12 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
       tickets: 1,
     },
   });
+
+  useEffect(() => {
+    setConfirmedBooking(null);
+    setServerError(null);
+    reset({ tickets: 1 });
+  }, [event.id, reset]);
 
   const watchedTickets = Number(watch('tickets'));
   const previewQty =
@@ -66,8 +73,8 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
         </p>
       )}
 
-      {confirmedBooking && (
-        <div role="status" className="border-l-4 border-accent bg-paper-2 p-4 space-y-2 text-sm">
+      {confirmedBooking ? (
+        <div role="status" className="border-l-4 border-accent bg-paper-2 p-4 space-y-3 text-sm">
           <p className="font-extrabold text-ink">Booking confirmed</p>
           <p className="text-ink-2">
             Booking ID: <strong className="num">{confirmedBooking.id}</strong>
@@ -76,61 +83,76 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
             Tickets: <strong className="num">{confirmedBooking.tickets}</strong>, Total charged:{' '}
             <strong className="num">{confirmedBooking.totalPrice.toFixed(2)}</strong>
           </p>
-          <Link to="/bookings" className="inline-block font-medium text-ink underline hover:text-accent">
-            View in My Bookings
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link to="/bookings" className="wf-btn wf-btn--primary">
+              View in My Bookings
+            </Link>
+            {event.availableSeats > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmedBooking(null);
+                  setServerError(null);
+                  reset({ tickets: 1 });
+                }}
+                className="wf-btn wf-btn--secondary"
+              >
+                Book more tickets
+              </button>
+            )}
+          </div>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-12 sm:items-end" noValidate>
+          <div className="sm:col-span-4">
+            <label htmlFor="booking-tickets" className="block text-xs font-medium text-ink">
+              Number of tickets
+            </label>
+            <input
+              id="booking-tickets"
+              type="number"
+              min={1}
+              max={event.availableSeats}
+              step={1}
+              aria-required="true"
+              aria-invalid={Boolean(errors.tickets)}
+              aria-describedby="booking-tickets-msg"
+              {...register('tickets', {
+                valueAsNumber: true,
+                required: 'Ticket quantity is required',
+                validate: {
+                  positiveInt: (val) =>
+                    (Number.isInteger(val) && val >= 1) || 'Enter at least 1 whole ticket',
+                  withinSeats: (val) =>
+                    val <= event.availableSeats || `Only ${event.availableSeats} seats available`,
+                },
+              })}
+              className="wf-input mt-1"
+            />
+            <p
+              id="booking-tickets-msg"
+              className={`wf-field-message ${errors.tickets ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.tickets?.message ?? ''}
+            </p>
+          </div>
+
+          <div className="sm:col-span-4 pb-5">
+            <p className="text-xs font-medium text-muted">Estimated total</p>
+            <p className="mt-1 text-lg font-extrabold text-ink num">{estimatedTotal}</p>
+          </div>
+
+          <div className="sm:col-span-4 pb-5">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="wf-btn wf-btn--primary w-full"
+            >
+              {isSubmitting ? 'Booking…' : 'Confirm booking'}
+            </button>
+          </div>
+        </form>
       )}
-
-      <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-12 sm:items-end" noValidate>
-        <div className="sm:col-span-4">
-          <label htmlFor="booking-tickets" className="block text-xs font-medium text-ink">
-            Number of tickets
-          </label>
-          <input
-            id="booking-tickets"
-            type="number"
-            min={1}
-            max={event.availableSeats}
-            step={1}
-            aria-required="true"
-            aria-invalid={Boolean(errors.tickets)}
-            aria-describedby="booking-tickets-msg"
-            {...register('tickets', {
-              valueAsNumber: true,
-              required: 'Ticket quantity is required',
-              validate: {
-                positiveInt: (val) =>
-                  (Number.isInteger(val) && val >= 1) || 'Enter at least 1 whole ticket',
-                withinSeats: (val) =>
-                  val <= event.availableSeats || `Only ${event.availableSeats} seats available`,
-              },
-            })}
-            className="wf-input mt-1"
-          />
-          <p
-            id="booking-tickets-msg"
-            className={`wf-field-message ${errors.tickets ? 'wf-field-message--error' : ''}`}
-          >
-            {errors.tickets?.message ?? ''}
-          </p>
-        </div>
-
-        <div className="sm:col-span-4 pb-5">
-          <p className="text-xs font-medium text-muted">Estimated total</p>
-          <p className="mt-1 text-lg font-extrabold text-ink num">{estimatedTotal}</p>
-        </div>
-
-        <div className="sm:col-span-4 pb-5">
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="wf-btn wf-btn--primary w-full"
-          >
-            {isSubmitting ? 'Booking...' : 'Confirm booking'}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

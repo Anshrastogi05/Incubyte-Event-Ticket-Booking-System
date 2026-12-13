@@ -70,6 +70,7 @@ export interface IEventRepository {
   findById(id: string): Promise<EventRecord | null>;
   findByEventCode(eventCode: string): Promise<EventRecord | null>;
   findUpcoming(referenceDate?: Date): Promise<EventRecord[]>;
+  findAll(): Promise<EventRecord[]>;
   search(filters: EventSearchFilters): Promise<EventRecord[]>;
   update(id: string, input: UpdateEventInput): Promise<EventRecord | null>;
   hasBookings(eventId: string): Promise<boolean>;
@@ -121,9 +122,18 @@ export interface CancelBookingTransactionalInput {
   now?: Date;
 }
 
+export interface BookingSystemSummary {
+  totalBookings: number;
+  confirmedBookings: number;
+  cancelledBookings: number;
+  totalTicketsBooked: number;
+  confirmedTicketsByEvent: Record<string, number>;
+}
+
 export interface IBookingRepository {
   createBookingTransactional(input: CreateBookingTransactionalInput): Promise<BookingRecord>;
   cancelBookingTransactional(input: CancelBookingTransactionalInput): Promise<BookingRecord>;
   findById(id: string): Promise<BookingRecord | null>;
   findByUserId(userId: string): Promise<BookingWithEventRecord[]>;
+  getSystemSummary(): Promise<BookingSystemSummary>;
 }

@@ -42,7 +42,14 @@
   - Authenticated route (linked in `Navbar` when signed in) displaying the logged-in user's bookings from `GET /api/bookings/me` ordered newest first (Booking ID, event code/category/name/venue, event date, tickets, total price, booking date, status).
   - Inline confirmation prompt (`Confirm cancellation` / `Keep booking`) before calling `POST /api/bookings/:id/cancel`; disables cancellation for `CANCELLED` bookings and events that have already started; refreshes bookings from the server after cancellation without client-side seat restoration.
 - **Frontend Tests & UI Quality**:
-  - Added `EventsDiscovery.test.tsx`, `BookingExperience.test.tsx`, and `MyBookings.test.tsx` (16 total RTL tests across 4 files), Vite production build, and Hallmark `sloplint` checks.
+  - Added `EventsDiscovery.test.tsx`, `BookingExperience.test.tsx`, `MyBookings.test.tsx`, `AdminDashboard.test.tsx`, `AdminEventActions.test.tsx`, and `OverviewDashboard.test.tsx` (23 total RTL tests across 7 files), Vite production build, and Hallmark `sloplint` checks.
+- **Single-Booking Guard & Live Overview (`/`, `HomePage.tsx`, `BookingForm.tsx`)**:
+  - Hides the booking form after a confirmed booking so users do not accidentally submit a duplicate booking, revealing an explicit **Book more tickets** button alongside **View in My Bookings**.
+  - Upgraded `/` Overview with a real-time per-second clock, live schedule snapshot (`Upcoming events`, `Total open seats`, `Active venues`, `Categories`), **Star event** spotlight with live countdown and `localStorage` persistence, and chronological upcoming schedule rows with category filters.
+- **Admin Dashboard (`/admin`, `AdminDashboardPage.tsx`, `AdminEventForm.tsx`, `GET /api/admin/overview`)**:
+  - Added ADMIN-only backend endpoint `GET /api/admin/overview` (`AdminService`, `AdminController`, `createAdminRouter`) aggregating live PostgreSQL metrics (`totalEvents`, `upcomingEvents`, `totalBookings`, `confirmedBookings`, `cancelledBookings`, `totalTicketsBooked` from `CONFIRMED` bookings) and per-event `totalSeats = availableSeats + confirmedTickets`.
+  - Protected `/admin` route and `Navbar` link strictly for `ADMIN`-role users, displaying Overview metrics, Event Management table (`Upcoming` / `Sold out` / `Past`), Create Event, Edit Event, Add More Seats, View Details, and confirmation-gated Delete Event with backend `409` integrity messaging.
+  - Added `backend/src/tests/admin.test.ts` (`3` tests including live PostgreSQL integration).
 
 ## Phase 4: Pending User Approval
-- Stopped after Phase 3 awaiting user review, verification, and explicit approval.
+- Stopped after Admin Dashboard & Overview upgrades awaiting user review, verification, and explicit approval.

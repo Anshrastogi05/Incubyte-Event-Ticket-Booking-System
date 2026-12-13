@@ -4,6 +4,7 @@ import { bookings, events, type BookingRow } from '../db/schema';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import {
   type BookingRecord,
+  type BookingSystemSummary,
   type BookingWithEventRecord,
   type CancelBookingTransactionalInput,
   type CreateBookingTransactionalInput,
@@ -185,5 +186,38 @@ export class PgBookingRepository implements IBookingRepository {
         ticketPrice: Number(event.ticketPrice),
       },
     }));
+  }
+
+  async getSystemSummary(): Promise<BookingSystemSummary> {
+    const [totals] = await this.db
+      .select({
+        totalBookings: sql<number>`cast(count(*) as int)`,
+        confirmedBookings: sql<number>`cast(coalesce(sum(case when ${bookings.status} = 'CONFIRMED' then 1 else 0 end), 0) as int)`,
+        cancelledBookings: sql<number>`cast(coalesce(sum(case when ${bookings.status} = 'CANCELLED' then 1 else 0 end), 0) as int)`,
+        totalTicketsBooked: sql<number>`cast(coalesce(sum(case when ${bookings.status} = 'CONFIRMED' then ${bookings.tickets} else 0 end), 0) as int)`,
+      })
+      .from(bookings);
+
+    const perEventRows = await this.db
+      .select({
+        eventId: bookings.eventId,
+        confirmedTickets: sql<number>`cast(coalesce(sum(${bookings.tickets}), 0) as int)`,
+      })
+      .from(bookings)
+      .where(eq(bookings.status, 'CONFIRMED'))
+      .groupBy(bookings.eventId);
+
+    const confirmedTicketsByEvent: Record<string, number> = {};
+    for (const row of perEventRows) {
+      confirmedTicketsByEvent[row.eventId] = Number(row.confirmedTickets);
+    }
+
+    return {
+      totalBookings: Number(totals?.totalBookings ?? 0),
+      confirmedBookings: Number(totals?.confirmedBookings ?? 0),
+      cancelledBookings: Number(totals?.cancelledBookings ?? 0),
+      totalTicketsBooked: Number(totals?.totalTicketsBooked ?? 0),
+      confirmedTicketsByEvent,
+    };
   }
 }
