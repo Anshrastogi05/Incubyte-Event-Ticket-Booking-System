@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { AuthPromptDialog } from '../components/AuthPromptDialog';
 import { BookingForm } from '../components/BookingForm';
 import { EventDetailsPanel } from '../components/EventDetailsPanel';
 import { useAuth } from '../hooks/useAuth';
@@ -35,6 +36,9 @@ const EMPTY_FILTERS: FilterFormState = {
 
 export function EventsPage() {
   const { user, token } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlEventId = searchParams.get('eventId');
+
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,10 +46,30 @@ export function EventsPage() {
   const [filters, setFilters] = useState<FilterFormState>(EMPTY_FILTERS);
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('date-asc');
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(urlEventId);
+  const [promptAuthEvent, setPromptAuthEvent] = useState<EventSummary | null>(null);
+
+  useEffect(() => {
+    if (urlEventId) {
+      setSelectedEventId(urlEventId);
+    }
+  }, [urlEventId]);
+
+  const handleSelectEvent = useCallback(
+    (eventId: string | null) => {
+      setSelectedEventId(eventId);
+      if (eventId) {
+        setSearchParams({ eventId }, { replace: true });
+      } else if (searchParams.has('eventId')) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('eventId');
+        setSearchParams(next, { replace: true });
+      }
+    },
+    [searchParams, setSearchParams],
+  );
 
   const loadUpcoming = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     setIsSearchActive(false);
@@ -57,13 +81,11 @@ export function EventsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    if (token) {
-      void loadUpcoming();
-    }
-  }, [token, loadUpcoming]);
+    void loadUpcoming();
+  }, [loadUpcoming]);
 
   const sortedEvents = useMemo(() => {
     const copy = [...events];
@@ -138,7 +160,6 @@ export function EventsPage() {
   };
 
   const refreshActiveView = useCallback(async () => {
-    if (!token) return;
     if (isSearchActive) {
       const params: EventSearchParams = {};
       if (filters.name.trim()) params.name = filters.name.trim();
@@ -154,7 +175,7 @@ export function EventsPage() {
     }
     const list = await fetchUpcomingEvents();
     setEvents(list);
-  }, [token, isSearchActive, filters]);
+  }, [isSearchActive, filters]);
 
   const handleClearFilters = async () => {
     setFilters(EMPTY_FILTERS);
@@ -171,36 +192,23 @@ export function EventsPage() {
             Upcoming events, search filters, and live seat availability.
           </p>
         </div>
-        {token && (
-          <button
-            type="button"
-            onClick={() => void loadUpcoming()}
-            disabled={loading}
-            className="wf-btn wf-btn--secondary"
-          >
-            Refresh schedule
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void loadUpcoming()}
+          disabled={loading}
+          className="wf-btn wf-btn--secondary"
+        >
+          Refresh schedule
+        </button>
       </div>
 
-      {!user || !token ? (
-        <div className="wf-panel space-y-4">
-          <h2 className="text-lg">Authentication required</h2>
-          <p className="text-sm text-ink-2">
-            Sign in to view upcoming events and available seats.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link to="/login" className="wf-btn wf-btn--primary">
-              Sign in
-            </Link>
-            <Link to="/register" className="wf-btn wf-btn--secondary">
-              Create account
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <>
-          <form onSubmit={handleSearch} className="wf-panel space-y-4" noValidate>
+      <AuthPromptDialog
+        open={Boolean(promptAuthEvent)}
+        eventName={promptAuthEvent?.name}
+        onClose={() => setPromptAuthEvent(null)}
+      />
+
+      <form onSubmit={handleSearch} className="wf-panel space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label htmlFor="filter-name" className="block text-xs font-medium text-ink">
@@ -339,13 +347,28 @@ export function EventsPage() {
           {selectedEvent && (
             <EventDetailsPanel
               event={selectedEvent}
-              onClose={() => setSelectedEventId(null)}
+              onClose={() => handleSelectEvent(null)}
               bookingSlot={
-                <BookingForm
-                  key={selectedEvent.id}
-                  event={selectedEvent}
-                  onRefreshEvents={refreshActiveView}
-                />
+                user && token ? (
+                  <BookingForm
+                    key={selectedEvent.id}
+                    event={selectedEvent}
+                    onRefreshEvents={refreshActiveView}
+                  />
+                ) : (
+                  <div className="border-t border-rule pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <p className="text-sm text-ink-2">
+                      Sign in or register an account to complete your ticket booking.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPromptAuthEvent(selectedEvent)}
+                      className="wf-btn wf-btn--primary"
+                    >
+                      Book tickets
+                    </button>
+                  </div>
+                )
               }
             />
           )}
@@ -425,7 +448,7 @@ export function EventsPage() {
                         <td>
                           <button
                             type="button"
-                            onClick={() => setSelectedEventId(isSelected ? null : event.id)}
+                            onClick={() => handleSelectEvent(isSelected ? null : event.id)}
                             className="wf-btn wf-btn--secondary"
                           >
                             {isSelected ? 'Hide details' : 'View details'}
@@ -438,8 +461,6 @@ export function EventsPage() {
               </table>
             </div>
           )}
-        </>
-      )}
     </section>
   );
 }

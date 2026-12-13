@@ -11,17 +11,15 @@ export function createEventRouter(
   const router = Router();
   const controller = new EventController(eventService);
 
-  router.use(authenticate);
-
   router.get('/', controller.listUpcoming);
   router.get('/search', controller.search);
-  router.post('/', requireRole('ADMIN'), controller.create);
-  router.put('/:id', requireRole('ADMIN'), controller.update);
-  router.delete('/:id', requireRole('ADMIN'), controller.remove);
-  router.post('/:id/add-seats', requireRole('ADMIN'), controller.addSeats);
+  router.post('/', authenticate, requireRole('ADMIN'), controller.create);
+  router.put('/:id', authenticate, requireRole('ADMIN'), controller.update);
+  router.delete('/:id', authenticate, requireRole('ADMIN'), controller.remove);
+  router.post('/:id/add-seats', authenticate, requireRole('ADMIN'), controller.addSeats);
 
   if (bookingController) {
-    router.post('/:id/book', bookingController.book);
+    router.post('/:id/book', authenticate, bookingController.book);
   }
 
   return router;

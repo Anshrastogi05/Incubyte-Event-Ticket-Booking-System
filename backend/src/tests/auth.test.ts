@@ -179,13 +179,13 @@ describe('Authentication Module', () => {
 
   describe('JWT & Role Authorization Middleware', () => {
     it('rejects missing JWT on protected endpoint with 401', async () => {
-      const res = await request(app).get('/api/events');
+      const res = await request(app).get('/api/bookings/me');
       expect(res.status).toBe(401);
     });
 
     it('rejects invalid JWT on protected endpoint with 401', async () => {
       const res = await request(app)
-        .get('/api/events')
+        .get('/api/bookings/me')
         .set('Authorization', 'Bearer invalid.jwt.token');
 
       expect(res.status).toBe(401);
@@ -326,6 +326,34 @@ describe('Authentication Module', () => {
       } finally {
         process.env.NODE_ENV = previousEnv;
       }
+    });
+
+    it('resets password directly by email without requiring a reset token', async () => {
+      const passwordHash = await hashPassword('OldPassword1!');
+      await userRepository.create({
+        name: 'Direct User',
+        email: 'direct@example.com',
+        passwordHash,
+        role: 'USER',
+      });
+
+      const res = await request(app).post('/api/auth/reset-password').send({
+        email: 'direct@example.com',
+        password: 'NewPassword1!',
+      });
+      expect(res.status).toBe(200);
+
+      const loginRes = await request(app).post('/api/auth/login').send({
+        email: 'direct@example.com',
+        password: 'NewPassword1!',
+      });
+      expect(loginRes.status).toBe(200);
+
+      const missingRes = await request(app).post('/api/auth/reset-password').send({
+        email: 'missing@example.com',
+        password: 'NewPassword1!',
+      });
+      expect(missingRes.status).toBe(404);
     });
   });
 });

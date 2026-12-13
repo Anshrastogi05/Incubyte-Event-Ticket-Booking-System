@@ -1,29 +1,39 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AuthPromptDialog } from '../components/AuthPromptDialog';
 import { useAuth } from '../hooks/useAuth';
 import { fetchUpcomingEvents, type EventSummary } from '../services/eventService';
 
-function readStarredEventId(userId: string | undefined): string | null {
-  if (!userId || typeof window === 'undefined' || typeof window.localStorage?.getItem !== 'function') {
-    return null;
+function readStarredEventIds(storageScope: string): string[] {
+  if (typeof window === 'undefined' || typeof window.localStorage?.getItem !== 'function') {
+    return [];
   }
   try {
-    return window.localStorage.getItem(`starred_event_${userId}`);
+    const rawList = window.localStorage.getItem(`starred_events_${storageScope}`);
+    if (rawList) {
+      const parsed: unknown = JSON.parse(rawList);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string');
+      }
+    }
+    const legacySingle = window.localStorage.getItem(`starred_event_${storageScope}`);
+    return legacySingle ? [legacySingle] : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-function writeStarredEventId(userId: string | undefined, eventId: string | null): void {
-  if (!userId || typeof window === 'undefined' || typeof window.localStorage?.setItem !== 'function') {
+function writeStarredEventIds(storageScope: string, eventIds: string[]): void {
+  if (typeof window === 'undefined' || typeof window.localStorage?.setItem !== 'function') {
     return;
   }
   try {
-    if (eventId) {
-      window.localStorage.setItem(`starred_event_${userId}`, eventId);
+    if (eventIds.length > 0) {
+      window.localStorage.setItem(`starred_events_${storageScope}`, JSON.stringify(eventIds));
     } else {
-      window.localStorage.removeItem(`starred_event_${userId}`);
+      window.localStorage.removeItem(`starred_events_${storageScope}`);
     }
+    window.localStorage.removeItem(`starred_event_${storageScope}`);
   } catch {
     // Ignore storage quota or sandbox restrictions
   }
@@ -72,18 +82,20 @@ function StarIcon({ filled }: { filled: boolean }) {
 }
 
 export function HomePage() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const storageScope = user?.id ?? 'guest';
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [starredId, setStarredId] = useState<string | null>(() => readStarredEventId(user?.id));
+  const [starredIds, setStarredIds] = useState<string[]>(() => readStarredEventIds(storageScope));
+  const [promptAuthEvent, setPromptAuthEvent] = useState<EventSummary | null>(null);
 
   useEffect(() => {
-    setStarredId(readStarredEventId(user?.id));
-  }, [user?.id]);
+    setStarredIds(readStarredEventIds(storageScope));
+  }, [storageScope]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -93,9 +105,6 @@ export function HomePage() {
   }, []);
 
   const syncSchedule = useCallback(async () => {
-    if (!user) {
-      return;
-    }
     setLoading(true);
     setLoadError(null);
     try {
@@ -110,7 +119,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     void syncSchedule();
@@ -128,20 +137,21 @@ export function HomePage() {
     return events.filter((event) => event.category === selectedCategory);
   }, [events, selectedCategory]);
 
-  const spotlightEvent = useMemo(() => {
-    if (events.length === 0) {
-      return null;
-    }
-    if (starredId) {
-      const matched = events.find((event) => event.id === starredId);
-      if (matched) {
-        return matched;
-      }
-    }
-    return events.find((event) => event.availableSeats > 0) ?? events[0];
-  }, [events, starredId]);
+  const starredEvents = useMemo(
+    () => events.filter((event) => starredIds.includes(event.id)),
+    [events, starredIds],
+  );
 
-  const isSpotlightStarred = Boolean(spotlightEvent && starredId === spotlightEvent.id);
+  const spotlightEvents = useMemo(() => {
+    if (starredEvents.length > 0) {
+      return starredEvents;
+    }
+    if (events.length === 0) {
+      return [];
+    }
+    const nextBookable = events.find((event) => event.availableSeats > 0) ?? events[0];
+    return [nextBookable];
+  }, [events, starredEvents]);
 
   const metrics = useMemo(() => {
     const openSeats = events.reduce((sum, event) => sum + event.availableSeats, 0);
@@ -156,13 +166,19 @@ export function HomePage() {
   }, [events]);
 
   const handleToggleStar = (eventId: string) => {
-    const next = starredId === eventId ? null : eventId;
-    setStarredId(next);
-    writeStarredEventId(user?.id, next);
+    const exists = starredIds.includes(eventId);
+    const next = exists ? starredIds.filter((id) => id !== eventId) : [...starredIds, eventId];
+    setStarredIds(next);
+    writeStarredEventIds(storageScope, next);
   };
 
   return (
     <div className="space-y-10">
+      <AuthPromptDialog
+        open={Boolean(promptAuthEvent)}
+        eventName={promptAuthEvent?.name}
+        onClose={() => setPromptAuthEvent(null)}
+      />
       <div className="grid gap-8 lg:grid-cols-12 lg:items-start border-b-2 border-ink pb-8">
         <section className="lg:col-span-7 space-y-5">
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-muted">
@@ -226,7 +242,7 @@ export function HomePage() {
             <div className="wf-directory-row">
               <dt className="text-sm font-extrabold text-ink">Starred event spotlight</dt>
               <dd className="text-sm text-ink-2">
-                Pin any upcoming event to track its countdown and remaining seat capacity.
+                Star multiple upcoming events to track their countdowns and jump straight to booking.
               </dd>
             </div>
             <div className="wf-directory-row">
@@ -239,8 +255,7 @@ export function HomePage() {
         </aside>
       </div>
 
-      {user && (
-        <div className="space-y-8">
+      <div className="space-y-8">
           <section aria-label="Live schedule metrics" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-extrabold text-ink">Schedule snapshot</h2>
@@ -280,61 +295,114 @@ export function HomePage() {
             </div>
           )}
 
-          {spotlightEvent && (
-            <section aria-label="Star event spotlight" className="wf-panel space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-rule pb-4">
-                <div className="space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-accent">
-                    <StarIcon filled={isSpotlightStarred} />
-                    <span>{isSpotlightStarred ? 'Starred event' : 'Featured next event'}</span>
-                  </p>
-                  <h2 className="text-xl font-extrabold text-ink">{spotlightEvent.name}</h2>
-                  <p className="text-sm text-muted">
-                    {spotlightEvent.eventCode} / {spotlightEvent.category} / {spotlightEvent.venue}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
+          {spotlightEvents.length > 0 && (
+            <section aria-label="Star event spotlight" className="wf-panel space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ink pb-3">
+                <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent">
+                  <StarIcon filled={starredEvents.length > 0} />
+                  <span>
+                    {starredEvents.length > 0
+                      ? `Starred events (${starredEvents.length})`
+                      : 'Featured next event'}
+                  </span>
+                </p>
+                {starredEvents.length > 1 && (
                   <button
                     type="button"
-                    aria-pressed={isSpotlightStarred}
-                    onClick={() => handleToggleStar(spotlightEvent.id)}
-                    className="wf-btn wf-btn--secondary inline-flex items-center gap-2"
+                    onClick={() => {
+                      setStarredIds([]);
+                      writeStarredEventIds(storageScope, []);
+                    }}
+                    className="wf-btn wf-btn--secondary"
                   >
-                    <StarIcon filled={isSpotlightStarred} />
-                    <span>{isSpotlightStarred ? 'Unstar' : 'Star event'}</span>
+                    Clear stars
                   </button>
-                  <Link to="/events" className="wf-btn wf-btn--primary">
-                    Reserve seats
-                  </Link>
-                </div>
+                )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-                <div className="wf-well">
-                  <p className="text-xs font-medium text-muted">Countdown</p>
-                  <p className="mt-1 text-base font-extrabold text-ink num">
-                    {formatCountdown(spotlightEvent.eventDate, nowMs)}
-                  </p>
-                </div>
-                <div className="wf-well">
-                  <p className="text-xs font-medium text-muted">Event date</p>
-                  <p className="mt-1 font-medium text-ink">
-                    {new Date(spotlightEvent.eventDate).toLocaleString()}
-                  </p>
-                </div>
-                <div className="wf-well">
-                  <p className="text-xs font-medium text-muted">Ticket price</p>
-                  <p className="mt-1 font-extrabold text-ink num">
-                    {spotlightEvent.ticketPrice.toFixed(2)}
-                  </p>
-                </div>
-                <div className="wf-well">
-                  <p className="text-xs font-medium text-muted">Seat status</p>
-                  <p className={`mt-1 font-extrabold num ${getSeatState(spotlightEvent.availableSeats).className}`}>
-                    {getSeatState(spotlightEvent.availableSeats).label} ({spotlightEvent.availableSeats})
-                  </p>
-                </div>
+              <div className="divide-y divide-rule">
+                {spotlightEvents.map((spotlightEvent) => {
+                  const isStarred = starredIds.includes(spotlightEvent.id);
+                  const seatState = getSeatState(spotlightEvent.availableSeats);
+                  const soldOut = spotlightEvent.availableSeats <= 0;
+
+                  return (
+                    <div
+                      key={spotlightEvent.id}
+                      data-testid={`spotlight-event-${spotlightEvent.id}`}
+                      className="py-5 first:pt-0 last:pb-0 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <h2 className="text-xl font-extrabold text-ink">{spotlightEvent.name}</h2>
+                          <p className="text-sm text-muted">
+                            {spotlightEvent.eventCode} / {spotlightEvent.category} / {spotlightEvent.venue}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            aria-pressed={isStarred}
+                            onClick={() => handleToggleStar(spotlightEvent.id)}
+                            className="wf-btn wf-btn--secondary inline-flex items-center gap-2"
+                          >
+                            <StarIcon filled={isStarred} />
+                            <span>{isStarred ? 'Unstar' : 'Star event'}</span>
+                          </button>
+
+                          {soldOut ? (
+                            <button type="button" disabled className="wf-btn wf-btn--secondary">
+                              Sold out
+                            </button>
+                          ) : user && token ? (
+                            <Link
+                              to={`/events?eventId=${spotlightEvent.id}`}
+                              className="wf-btn wf-btn--primary"
+                            >
+                              Reserve seats
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPromptAuthEvent(spotlightEvent)}
+                              className="wf-btn wf-btn--primary"
+                            >
+                              Reserve seats
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+                        <div className="wf-well">
+                          <p className="text-xs font-medium text-muted">Countdown</p>
+                          <p className="mt-1 text-base font-extrabold text-ink num">
+                            {formatCountdown(spotlightEvent.eventDate, nowMs)}
+                          </p>
+                        </div>
+                        <div className="wf-well">
+                          <p className="text-xs font-medium text-muted">Event date</p>
+                          <p className="mt-1 font-medium text-ink">
+                            {new Date(spotlightEvent.eventDate).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="wf-well">
+                          <p className="text-xs font-medium text-muted">Ticket price</p>
+                          <p className="mt-1 font-extrabold text-ink num">
+                            {spotlightEvent.ticketPrice.toFixed(2)}
+                          </p>
+                        </div>
+                        <div className="wf-well">
+                          <p className="text-xs font-medium text-muted">Seat status</p>
+                          <p className={`mt-1 font-extrabold num ${seatState.className}`}>
+                            {seatState.label} ({spotlightEvent.availableSeats})
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -370,8 +438,9 @@ export function HomePage() {
             ) : (
               <div className="wf-directory">
                 {filteredEvents.map((event) => {
-                  const isStarred = starredId === event.id;
+                  const isStarred = starredIds.includes(event.id);
                   const seatState = getSeatState(event.availableSeats);
+                  const soldOut = event.availableSeats <= 0;
                   return (
                     <div
                       key={event.id}
@@ -415,6 +484,23 @@ export function HomePage() {
                           <StarIcon filled={isStarred} />
                           <span>{isStarred ? 'Starred' : 'Star event'}</span>
                         </button>
+                        {!soldOut &&
+                          (user && token ? (
+                            <Link
+                              to={`/events?eventId=${event.id}`}
+                              className="wf-btn wf-btn--secondary"
+                            >
+                              Reserve seats
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPromptAuthEvent(event)}
+                              className="wf-btn wf-btn--secondary"
+                            >
+                              Reserve seats
+                            </button>
+                          ))}
                       </div>
                     </div>
                   );
@@ -423,7 +509,6 @@ export function HomePage() {
             )}
           </section>
         </div>
-      )}
     </div>
   );
 }

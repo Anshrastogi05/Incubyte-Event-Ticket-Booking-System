@@ -57,21 +57,35 @@ const sampleEvents: eventService.EventSummary[] = [
   },
 ];
 
-describe('Overview Dashboard — Live Schedule, Countdown & Star Event', () => {
+describe('Overview Dashboard — Live Schedule, Multi-Star & Direct Reserve', () => {
   afterEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
   });
 
-  it('displays real-time clock without calling authenticated events API when signed out', () => {
-    const spy = vi.spyOn(eventService, 'fetchUpcomingEvents');
+  it('displays public upcoming schedule when signed out and opens Login/Register dialog on Reserve seats', async () => {
+    const spy = vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue(sampleEvents);
+    const user = userEvent.setup();
     renderOverview();
 
     expect(screen.getByText(/Live clock/i)).toBeInTheDocument();
-    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    const spotlight = await screen.findByLabelText(/Star event spotlight/i);
+    await user.click(within(spotlight).getByRole('button', { name: /Reserve seats/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/Sign in or register/i);
+    expect(within(dialog).getByRole('link', { name: /Sign in/i })).toHaveAttribute('href', '/login');
+    expect(within(dialog).getByRole('link', { name: /Register/i })).toHaveAttribute(
+      'href',
+      '/register',
+    );
   });
 
-  it('shows live summary ledger, spotlight countdown, category filters, and lets users star an event', async () => {
+  it('allows starring multiple events on Overview and navigates directly to booking that event on Reserve seats', async () => {
     seedUser();
     const spy = vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue(sampleEvents);
 
@@ -84,20 +98,29 @@ describe('Overview Dashboard — Live Schedule, Countdown & Star Event', () => {
     expect(within(ledger).getByText('Total open seats')).toBeInTheDocument();
     expect(within(ledger).getByText('51')).toBeInTheDocument();
 
+    // Default spotlight shows soonest bookable event before any star is selected
     const spotlight = screen.getByLabelText(/Star event spotlight/i);
     expect(within(spotlight).getByText('Distributed Systems Forum')).toBeInTheDocument();
-    expect(within(spotlight).getByText(/Countdown/i)).toBeInTheDocument();
-    expect(within(spotlight).getByText(/Filling fast/i)).toBeInTheDocument();
+    expect(within(spotlight).getByText(/Featured next event/i)).toBeInTheDocument();
 
     const schedule = screen.getByLabelText(/Real-time upcoming schedule/i);
-    const jazzRow = within(schedule).getByTestId('schedule-row-ev-2');
-    const starJazzBtn = within(jazzRow).getByRole('button', { name: /Star event/i });
-    await user.click(starJazzBtn);
 
+    // Star BOTH ev-1 and ev-2
+    const row1 = within(schedule).getByTestId('schedule-row-ev-1');
+    const row2 = within(schedule).getByTestId('schedule-row-ev-2');
+    await user.click(within(row1).getByRole('button', { name: /Star event/i }));
+    await user.click(within(row2).getByRole('button', { name: /Star event/i }));
+
+    // Both starred events appear simultaneously in the spotlight section
+    expect(within(spotlight).getByText('Distributed Systems Forum')).toBeInTheDocument();
     expect(within(spotlight).getByText('Midnight Jazz Session')).toBeInTheDocument();
-    expect(within(spotlight).getByText(/Starred event/i)).toBeInTheDocument();
-    expect(window.localStorage.getItem('starred_event_u-1')).toBe('ev-2');
+    expect(within(spotlight).getByText(/Starred events \(2\)/i)).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('starred_events_u-1') ?? '[]')).toEqual([
+      'ev-1',
+      'ev-2',
+    ]);
 
+    // Category filter and sync still work
     await user.click(within(schedule).getByRole('button', { name: 'Workshop' }));
     expect(within(schedule).getByText('Sold Out Systems Workshop')).toBeInTheDocument();
     expect(within(schedule).queryByText('Distributed Systems Forum')).not.toBeInTheDocument();
@@ -106,5 +129,19 @@ describe('Overview Dashboard — Live Schedule, Countdown & Star Event', () => {
     await waitFor(() => {
       expect(spy).toHaveBeenCalledTimes(2);
     });
+
+    // Clicking Reserve seats on Midnight Jazz Session jumps directly to /events booking UI for ev-2
+    const jazzSpotlightItem = within(spotlight).getByTestId('spotlight-event-ev-2');
+    const reserveLink = within(jazzSpotlightItem).getByRole('link', { name: /Reserve seats/i });
+    expect(reserveLink).toHaveAttribute('href', '/events?eventId=ev-2');
+
+    await user.click(reserveLink);
+
+    // Lands directly on EventsPage with Midnight Jazz Session EventDetailsPanel + BookingForm open
+    expect(await screen.findByRole('heading', { name: /Events schedule/i })).toBeInTheDocument();
+    const details = await screen.findByLabelText(/Event details/i);
+    expect(within(details).getByText('Midnight Jazz Session')).toBeInTheDocument();
+    expect(within(details).getByLabelText(/Number of tickets/i)).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: /Confirm booking/i })).toBeInTheDocument();
   });
 });

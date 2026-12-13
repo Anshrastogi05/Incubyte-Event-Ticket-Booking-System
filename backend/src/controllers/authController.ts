@@ -42,8 +42,8 @@ export class AuthController {
 
   resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { token, password } = resetPasswordSchema.parse(req.body);
-      const result = await this.authService.resetPassword(token, password);
+      const payload = resetPasswordSchema.parse(req.body);
+      const result = await this.authService.resetPassword(payload);
       res.status(200).json(result);
     } catch (error) {
       next(error);

@@ -39,14 +39,34 @@ describe('Frontend Application', () => {
     expect(screen.queryByText(/Phase 1/i)).not.toBeInTheDocument();
   });
 
-  it('shows sign-in guidance on /events when unauthenticated', () => {
-    const eventsSpy = vi.spyOn(eventService, 'fetchUpcomingEvents');
+  it('shows public upcoming schedule on /events when unauthenticated and opens Login/Register dialog on booking attempt', async () => {
+    const eventsSpy = vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue([
+      {
+        id: 'e-pub-1',
+        eventCode: 'CONF-101',
+        name: 'Systems Architecture Forum',
+        venue: 'Hall B, Bengaluru',
+        category: 'Engineering',
+        eventDate: '2027-03-14T10:00:00.000Z',
+        ticketPrice: 499,
+        availableSeats: 120,
+      },
+    ]);
 
+    const user = userEvent.setup();
     renderApp('/events');
 
     expect(screen.getByRole('heading', { name: /Events schedule/i })).toBeInTheDocument();
-    expect(screen.getByText(/Sign in to view upcoming events/i)).toBeInTheDocument();
-    expect(eventsSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Systems Architecture Forum/i)).toBeInTheDocument();
+    expect(eventsSpy).toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /View details/i }));
+    await user.click(screen.getByRole('button', { name: /Book tickets/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/Sign in or register/i);
+    expect(dialog.querySelector('a[href="/login"]')).toBeTruthy();
+    expect(dialog.querySelector('a[href="/register"]')).toBeTruthy();
   });
 
   it('renders upcoming events inside /events when authenticated', async () => {
@@ -122,18 +142,20 @@ describe('Frontend Application', () => {
     ).toBeInTheDocument();
   });
 
-  it('validates and submits Password Change and redirects to Sign in', async () => {
+  it('validates and submits Password Change without a reset token and redirects to Sign in', async () => {
     const resetSpy = vi
       .spyOn(authService, 'resetPasswordRequest')
       .mockResolvedValue({ message: 'Password has been reset successfully.' });
 
     const user = userEvent.setup();
-    renderApp('/reset-password?token=reset-token-123');
+    renderApp('/reset-password');
 
     expect(
       screen.getByRole('heading', { name: /Password Change/i }),
     ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Reset token/i)).not.toBeInTheDocument();
 
+    await user.type(screen.getByLabelText(/Email address/i), 'asha@example.com');
     await user.type(screen.getByLabelText(/^New password$/i), 'NewPassword1!');
     await user.type(screen.getByLabelText(/Confirm password/i), 'Different1!');
     await user.click(screen.getByRole('button', { name: /Change password/i }));
@@ -147,7 +169,7 @@ describe('Frontend Application', () => {
 
     await waitFor(() => {
       expect(resetSpy).toHaveBeenCalledWith({
-        token: 'reset-token-123',
+        email: 'asha@example.com',
         password: 'NewPassword1!',
       });
     });

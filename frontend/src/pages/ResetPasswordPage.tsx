@@ -10,7 +10,7 @@ interface ResetLocationState {
 }
 
 interface ResetFormValues {
-  token: string;
+  email: string;
   password: string;
   confirmPassword: string;
 }
@@ -30,7 +30,7 @@ export function ResetPasswordPage() {
     formState: { errors, isSubmitting },
   } = useForm<ResetFormValues>({
     defaultValues: {
-      token: tokenFromUrl,
+      email: locationState?.email ?? '',
       password: '',
       confirmPassword: '',
     },
@@ -41,10 +41,11 @@ export function ResetPasswordPage() {
   const onSubmit = async (values: ResetFormValues) => {
     setServerError(null);
     try {
-      await resetPasswordRequest({
-        token: values.token,
-        password: values.password,
-      });
+      await resetPasswordRequest(
+        tokenFromUrl
+          ? { token: tokenFromUrl, password: values.password }
+          : { email: values.email.trim(), password: values.password },
+      );
       navigate('/login', {
         state: {
           notice: 'Password changed successfully. Sign in with your new password.',
@@ -84,23 +85,30 @@ export function ResetPasswordPage() {
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
           {!tokenFromUrl && (
             <div>
-              <label htmlFor="reset-token" className="block text-sm font-medium text-ink">
-                Reset token
+              <label htmlFor="reset-email" className="block text-sm font-medium text-ink">
+                Email address
               </label>
               <input
-                id="reset-token"
-                type="text"
+                id="reset-email"
+                type="email"
+                autoComplete="email"
                 aria-required="true"
-                aria-invalid={Boolean(errors.token)}
-                aria-describedby="reset-token-msg"
-                {...register('token', { required: 'Reset token is required' })}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby="reset-email-msg"
+                {...register('email', {
+                  required: 'Email is required',
+                  pattern: {
+                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                    message: 'Enter a valid email address',
+                  },
+                })}
                 className="wf-input mt-1"
               />
               <p
-                id="reset-token-msg"
-                className={`wf-field-message ${errors.token ? 'wf-field-message--error' : ''}`}
+                id="reset-email-msg"
+                className={`wf-field-message ${errors.email ? 'wf-field-message--error' : ''}`}
               >
-                {errors.token?.message ?? ''}
+                {errors.email?.message ?? ''}
               </p>
             </div>
           )}

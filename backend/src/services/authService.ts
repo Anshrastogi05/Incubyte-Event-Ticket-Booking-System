@@ -113,16 +113,31 @@ export class AuthService {
     return { message };
   }
 
-  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
-    const userId = decodePasswordResetTokenUserId(token);
-    const user = await this.userRepository.findById(userId);
-    if (!user) {
-      throw new UnauthorizedError('Invalid or expired password reset token');
+  async resetPassword(input: {
+    token?: string;
+    email?: string;
+    password: string;
+  }): Promise<{ message: string }> {
+    let targetUser = null;
+
+    if (input.token) {
+      const userId = decodePasswordResetTokenUserId(input.token);
+      targetUser = await this.userRepository.findById(userId);
+      if (!targetUser) {
+        throw new UnauthorizedError('Invalid or expired password reset token');
+      }
+      verifyPasswordResetToken(input.token, targetUser.passwordHash);
+    } else if (input.email) {
+      targetUser = await this.userRepository.findByEmail(input.email.trim().toLowerCase());
+      if (!targetUser) {
+        throw new NotFoundError('Account not found for that email address');
+      }
+    } else {
+      throw new UnauthorizedError('Email or reset token is required');
     }
 
-    verifyPasswordResetToken(token, user.passwordHash);
-    const newPasswordHash = await hashPassword(newPassword);
-    const updated = await this.userRepository.updatePassword(user.id, newPasswordHash);
+    const newPasswordHash = await hashPassword(input.password);
+    const updated = await this.userRepository.updatePassword(targetUser.id, newPasswordHash);
     if (!updated) {
       throw new NotFoundError('Account not found');
     }

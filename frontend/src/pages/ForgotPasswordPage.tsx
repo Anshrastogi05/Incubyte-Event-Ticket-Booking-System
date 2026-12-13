@@ -17,15 +17,12 @@ export function ForgotPasswordPage() {
   const onSubmit = async (values: ForgotPasswordPayload) => {
     setServerError(null);
     try {
-      const response = await forgotPasswordRequest(values);
-      const target = response.resetToken
-        ? `/reset-password?token=${encodeURIComponent(response.resetToken)}`
-        : '/reset-password';
+      await forgotPasswordRequest(values);
 
-      navigate(target, {
+      navigate('/reset-password', {
         state: {
-          email: values.email,
-          notice: response.message,
+          email: values.email.trim(),
+          notice: 'Enter your new password below to update your account.',
         },
       });
     } catch (error) {

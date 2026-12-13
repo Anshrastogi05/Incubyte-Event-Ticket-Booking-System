@@ -29,7 +29,8 @@ export interface ForgotPasswordPayload {
 }
 
 export interface ResetPasswordPayload {
-  token: string;
+  token?: string;
+  email?: string;
   password: string;
 }
 

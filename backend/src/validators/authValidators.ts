@@ -24,10 +24,15 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Invalid email address'),
 });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().trim().min(1, 'Reset token is required'),
-  password: strongPasswordSchema,
-});
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(1).optional(),
+    email: z.string().trim().email('Invalid email address').optional(),
+    password: strongPasswordSchema,
+  })
+  .refine((data) => Boolean(data.token || data.email), {
+    message: 'Email or reset token is required',
+  });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

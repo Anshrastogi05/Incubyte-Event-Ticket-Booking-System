@@ -252,9 +252,27 @@ describe('Event Management Module', () => {
   });
 
   describe('GET /api/events', () => {
-    it('requires authentication', async () => {
-      const res = await request(app).get('/api/events');
-      expect(res.status).toBe(401);
+    it('allows unauthenticated visitors to view upcoming events and search schedule while protecting mutations', async () => {
+      await eventRepository.create({
+        eventCode: 'PUB-1',
+        name: 'Public Showcase',
+        venue: 'Open Plaza',
+        category: 'Tech',
+        eventDate: new Date(futureDate(4)),
+        ticketPrice: 50,
+        availableSeats: 25,
+      });
+
+      const listRes = await request(app).get('/api/events');
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.events).toHaveLength(1);
+
+      const searchRes = await request(app).get('/api/events/search?category=Tech');
+      expect(searchRes.status).toBe(200);
+      expect(searchRes.body.events).toHaveLength(1);
+
+      const createRes = await request(app).post('/api/events').send({});
+      expect(createRes.status).toBe(401);
     });
 
     it('returns only upcoming events ordered by eventDate', async () => {
