@@ -105,7 +105,7 @@ describe('Task 5.3 & Section 3/5 — Admin Event Actions, Featured Toggle & Tota
     const user = userEvent.setup();
     renderAdmin();
 
-    await screen.findByText('Distributed Systems Forum');
+    await within(await screen.findByRole('table')).findByText('Distributed Systems Forum');
     await user.click(screen.getByRole('button', { name: /Create event/i }));
 
     await user.click(screen.getByRole('button', { name: /Save event/i }));
@@ -213,7 +213,8 @@ describe('Task 5.3 & Section 3/5 — Admin Event Actions, Featured Toggle & Tota
     const user = userEvent.setup();
     renderAdmin();
 
-    const row = (await screen.findByText('Distributed Systems Forum')).closest('tr')!;
+    const table = await screen.findByRole('table');
+    const row = (await within(table).findByText('Distributed Systems Forum')).closest('tr')!;
 
     // 1. Edit Event — rejects reducing totalSeats below 10 reserved seats
     await user.click(within(row).getByRole('button', { name: /^Edit$/i }));
@@ -239,17 +240,17 @@ describe('Task 5.3 & Section 3/5 — Admin Event Actions, Featured Toggle & Tota
         expect.objectContaining({ name: 'Distributed Systems Forum v2', totalSeats: 60 }),
       );
     });
-    expect(await screen.findByText('Distributed Systems Forum v2')).toBeInTheDocument();
+    expect(await within(table).findByText('Distributed Systems Forum v2')).toBeInTheDocument();
 
     // 2. Toggle Featured status
-    const rowAfterEdit = screen.getByText('Distributed Systems Forum v2').closest('tr')!;
+    const rowAfterEdit = within(table).getByText('Distributed Systems Forum v2').closest('tr')!;
     await user.click(within(rowAfterEdit).getByRole('button', { name: /Mark featured/i }));
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith('ev-1', { isFeatured: true });
     });
 
     // 3. Add More Seats
-    const rowAfterFeatured = screen.getByText('Distributed Systems Forum v2').closest('tr')!;
+    const rowAfterFeatured = within(table).getByText('Distributed Systems Forum v2').closest('tr')!;
     await user.click(within(rowAfterFeatured).getByRole('button', { name: /Add seats/i }));
     const seatsInput = screen.getByLabelText(/Seats to add/i);
     await user.clear(seatsInput);
@@ -259,10 +260,10 @@ describe('Task 5.3 & Section 3/5 — Admin Event Actions, Featured Toggle & Tota
     await waitFor(() => {
       expect(addSeatsSpy).toHaveBeenCalledWith('ev-1', 15);
     });
-    expect(await screen.findByText('75')).toBeInTheDocument();
+    expect(await within(table).findByText('75')).toBeInTheDocument();
 
     // 4. Delete confirmation & 409 conflict handling
-    const latestRow = screen.getByText('Distributed Systems Forum v2').closest('tr')!;
+    const latestRow = within(table).getByText('Distributed Systems Forum v2').closest('tr')!;
     await user.click(within(latestRow).getByRole('button', { name: /^Delete$/i }));
     expect(deleteSpy).not.toHaveBeenCalled();
 

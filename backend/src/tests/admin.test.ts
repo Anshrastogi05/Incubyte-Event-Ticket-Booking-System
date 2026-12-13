@@ -188,7 +188,7 @@ describe.skipIf(!hasTestDb)('Task 5.1 — Admin Overview PostgreSQL Integration'
     const { PgBookingRepository } = await import('../repositories/bookingRepository');
     const { PgEventRepository } = await import('../repositories/eventRepository');
     const { PgUserRepository } = await import('../repositories/userRepository');
-    const { sql } = await import('drizzle-orm');
+    const { eq, sql } = await import('drizzle-orm');
 
     const db = getDb(process.env.TEST_DATABASE_URL);
     await db.execute(sql`DELETE FROM activity_logs`);
@@ -242,14 +242,30 @@ describe.skipIf(!hasTestDb)('Task 5.1 — Admin Overview PostgreSQL Integration'
         role: 'USER',
       });
 
-      const ev = await eventRepo.create({
+      const createRes = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode: 'PG-ADM-1',
+          name: 'PG Live Summit',
+          description: 'PostgreSQL integration summit.',
+          venue: 'Hall PG',
+          category: 'Tech',
+          eventDate: new Date(Date.now() + 3 * 86400_000).toISOString(),
+          ticketPrice: 99.5,
+          availableSeats: 15,
+          isFeatured: false,
+        });
+      expect(createRes.status).toBe(201);
+      const ev = createRes.body.event as { id: string };
+
+      const [persistedInPostgres] = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, ev.id));
+      expect(persistedInPostgres).toMatchObject({
         eventCode: 'PG-ADM-1',
         name: 'PG Live Summit',
-        description: 'PostgreSQL integration summit.',
-        venue: 'Hall PG',
-        category: 'Tech',
-        eventDate: new Date(Date.now() + 3 * 86400_000),
-        ticketPrice: 99.5,
         availableSeats: 15,
       });
       await request(app)

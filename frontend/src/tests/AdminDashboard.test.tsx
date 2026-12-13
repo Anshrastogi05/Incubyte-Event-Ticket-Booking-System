@@ -155,6 +155,12 @@ describe('Task 5.2 & Section 2/3 — Admin Dashboard Overview, Recent Activity &
       within(activitySection).getByText(/Added 10 seats to "Midnight Jazz Session"/i),
     ).toBeInTheDocument();
 
+    // Upcoming schedule timeline lists future events in ascending order and excludes past events
+    const timelineSection = screen.getByLabelText(/Upcoming schedule timeline/i);
+    expect(within(timelineSection).getByText('Distributed Systems Forum')).toBeInTheDocument();
+    expect(within(timelineSection).getByText('Midnight Jazz Session')).toBeInTheDocument();
+    expect(within(timelineSection).queryByText('Legacy Monolith Retro')).not.toBeInTheDocument();
+
     // Event management table shows Booked seats, Occupancy %, Featured, Status
     const table = screen.getByRole('table');
     const row1 = within(table).getByText('Distributed Systems Forum').closest('tr')!;
@@ -197,7 +203,8 @@ describe('Task 5.2 & Section 2/3 — Admin Dashboard Overview, Recent Activity &
     expect(await screen.findByText(/Could not load admin dashboard/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Retry/i }));
 
-    expect(await screen.findByText('Distributed Systems Forum')).toBeInTheDocument();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Distributed Systems Forum')).toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });

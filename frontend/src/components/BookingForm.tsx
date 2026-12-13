@@ -8,7 +8,6 @@ import { type EventSummary } from '../services/eventService';
 interface BookingFormProps {
   event: EventSummary;
   existingBooking?: BookingRecord | null;
-  initialShowForm?: boolean;
   onBookingCreated?: (booking: BookingRecord) => void;
   onRefreshEvents: () => Promise<void>;
 }
@@ -20,13 +19,11 @@ interface BookingFormValues {
 export function BookingForm({
   event,
   existingBooking = null,
-  initialShowForm = false,
   onBookingCreated,
   onRefreshEvents,
 }: BookingFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
-  const [manualOpenForm, setManualOpenForm] = useState<boolean>(initialShowForm);
 
   const {
     register,
@@ -43,12 +40,10 @@ export function BookingForm({
   useEffect(() => {
     setConfirmedBooking(null);
     setServerError(null);
-    setManualOpenForm(initialShowForm);
     reset({ tickets: 1 });
-  }, [event.id, initialShowForm, reset]);
+  }, [event.id, reset]);
 
   const activeBooking = confirmedBooking ?? existingBooking;
-  const isFormVisible = manualOpenForm || !activeBooking;
 
   const watchedTickets = Number(watch('tickets'));
   const previewQty =
@@ -62,7 +57,6 @@ export function BookingForm({
     try {
       const booking = await bookEventTickets(event.id, Number(values.tickets));
       setConfirmedBooking(booking);
-      setManualOpenForm(false);
       onBookingCreated?.(booking);
       await onRefreshEvents();
     } catch (error) {
@@ -89,11 +83,9 @@ export function BookingForm({
         </p>
       )}
 
-      {activeBooking && !isFormVisible ? (
+      {activeBooking ? (
         <div role="status" className="border-l-4 border-accent bg-paper-2 p-4 space-y-3 text-sm">
-          <p className="font-extrabold text-ink">
-            {confirmedBooking ? 'Booking confirmed' : 'Recent booking on this event'}
-          </p>
+          <p className="font-extrabold text-ink">Already Booked</p>
           <p className="text-ink-2">
             Booking ID: <strong className="num">{activeBooking.id}</strong>
           </p>
@@ -107,88 +99,68 @@ export function BookingForm({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            {event.availableSeats > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setServerError(null);
-                  setManualOpenForm(true);
-                  reset({ tickets: 1 });
-                }}
-                className="wf-btn wf-btn--primary"
-              >
-                Book more ticket
-              </button>
-            )}
-            <Link to="/bookings" className="wf-btn wf-btn--secondary">
+            <button type="button" disabled className="wf-btn wf-btn--secondary">
+              Already Booked
+            </button>
+            <Link to="/bookings" className="wf-btn wf-btn--primary">
               View in My Bookings
             </Link>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          {activeBooking && (
-            <p className="wf-well text-sm text-ink-2">
-              Latest booking on this event: <strong className="num">{activeBooking.tickets}</strong>{' '}
-              {activeBooking.tickets === 1 ? 'ticket' : 'tickets'} (ID:{' '}
-              <span className="num">{activeBooking.id}</span>). Select additional tickets below.
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="grid gap-4 sm:grid-cols-12 sm:items-end"
+          noValidate
+        >
+          <div className="sm:col-span-4">
+            <label htmlFor="booking-tickets" className="block text-xs font-medium text-ink">
+              Number of tickets
+            </label>
+            <input
+              id="booking-tickets"
+              type="number"
+              min={1}
+              max={event.availableSeats}
+              step={1}
+              aria-required="true"
+              aria-invalid={Boolean(errors.tickets)}
+              aria-describedby="booking-tickets-msg"
+              {...register('tickets', {
+                valueAsNumber: true,
+                required: 'Ticket quantity is required',
+                validate: {
+                  positiveInt: (val) =>
+                    (Number.isInteger(val) && val >= 1) || 'Enter at least 1 whole ticket',
+                  withinSeats: (val) =>
+                    val <= event.availableSeats || `Only ${event.availableSeats} seats available`,
+                },
+              })}
+              className="wf-input mt-1"
+            />
+            <p
+              id="booking-tickets-msg"
+              className={`wf-field-message ${errors.tickets ? 'wf-field-message--error' : ''}`}
+            >
+              {errors.tickets?.message ?? ''}
             </p>
-          )}
+          </div>
 
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="grid gap-4 sm:grid-cols-12 sm:items-end"
-            noValidate
-          >
-            <div className="sm:col-span-4">
-              <label htmlFor="booking-tickets" className="block text-xs font-medium text-ink">
-                Number of tickets
-              </label>
-              <input
-                id="booking-tickets"
-                type="number"
-                min={1}
-                max={event.availableSeats}
-                step={1}
-                aria-required="true"
-                aria-invalid={Boolean(errors.tickets)}
-                aria-describedby="booking-tickets-msg"
-                {...register('tickets', {
-                  valueAsNumber: true,
-                  required: 'Ticket quantity is required',
-                  validate: {
-                    positiveInt: (val) =>
-                      (Number.isInteger(val) && val >= 1) || 'Enter at least 1 whole ticket',
-                    withinSeats: (val) =>
-                      val <= event.availableSeats || `Only ${event.availableSeats} seats available`,
-                  },
-                })}
-                className="wf-input mt-1"
-              />
-              <p
-                id="booking-tickets-msg"
-                className={`wf-field-message ${errors.tickets ? 'wf-field-message--error' : ''}`}
-              >
-                {errors.tickets?.message ?? ''}
-              </p>
-            </div>
+          <div className="sm:col-span-4 pb-5">
+            <p className="text-xs font-medium text-muted">Estimated total</p>
+            <p className="mt-1 text-lg font-extrabold text-ink num">{estimatedTotal}</p>
+          </div>
 
-            <div className="sm:col-span-4 pb-5">
-              <p className="text-xs font-medium text-muted">Estimated total</p>
-              <p className="mt-1 text-lg font-extrabold text-ink num">{estimatedTotal}</p>
-            </div>
-
-            <div className="sm:col-span-4 pb-5">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="wf-btn wf-btn--primary w-full"
-              >
-                {isSubmitting ? 'Booking…' : 'Confirm booking'}
-              </button>
-            </div>
-          </form>
-        </div>
+          <div className="sm:col-span-4 pb-5">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="wf-btn wf-btn--primary w-full"
+            >
+              {isSubmitting ? 'Booking…' : 'Confirm booking'}
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );

@@ -115,6 +115,14 @@ export function AdminDashboardPage() {
   const events = overview?.events ?? [];
   const metrics = overview?.metrics;
   const recentActivity = overview?.recentActivity ?? [];
+  const upcomingSchedule = useMemo(
+    () =>
+      events
+        .filter((event) => !isEventPast(event.eventDate))
+        .sort((a, b) => new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime())
+        .slice(0, 6),
+    [events],
+  );
 
   const filteredAndSortedEvents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -404,6 +412,74 @@ export function AdminDashboardPage() {
               </div>
             </section>
           )}
+
+          <section aria-label="Upcoming schedule timeline" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-ink">Upcoming schedule timeline</h2>
+              <span className="text-xs text-muted num">
+                {upcomingSchedule.length} upcoming {upcomingSchedule.length === 1 ? 'show' : 'shows'}
+              </span>
+            </div>
+            {upcomingSchedule.length === 0 ? (
+              <div className="wf-well">
+                <p className="text-sm text-muted">
+                  No upcoming events scheduled. Create an event to populate the operations timeline.
+                </p>
+              </div>
+            ) : (
+              <div className="wf-directory">
+                {upcomingSchedule.map((item) => {
+                  const itemStatus = getEventStatusDisplay(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className="wf-directory-row sm:grid-cols-12 sm:items-center gap-3"
+                    >
+                      <div className="sm:col-span-3">
+                        <p className="text-xs font-extrabold text-ink num">
+                          {new Date(item.eventDate).toLocaleDateString()}
+                        </p>
+                        <p className="text-xs text-muted num">
+                          {new Date(item.eventDate).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <div className="sm:col-span-5">
+                        <p className="font-extrabold text-ink">
+                          {item.name}
+                          {item.isFeatured && (
+                            <span className="ml-2 border border-rule bg-paper-2 px-1.5 py-0.5 text-xs font-medium text-ink">
+                              Featured
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-muted">{item.venue}</p>
+                      </div>
+                      <div className="sm:col-span-2 text-xs">
+                        <span className={`font-extrabold ${itemStatus.className}`}>
+                          {itemStatus.label}
+                        </span>
+                        <p className="text-muted num">
+                          {item.availableSeats}/{item.totalSeats} seats left
+                        </p>
+                      </div>
+                      <div className="sm:col-span-2 sm:text-right">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEventId(item.id)}
+                          className="wf-btn wf-btn--secondary"
+                        >
+                          Inspect
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           <section aria-label="Recent activity" className="space-y-3">
             <h2 className="text-base font-extrabold text-ink">Recent activity</h2>

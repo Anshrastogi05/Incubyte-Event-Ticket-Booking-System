@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "bookings_user_event_active_uidx" ON "bookings" USING btree ("user_id","event_id") WHERE "bookings"."status" = 'CONFIRMED';

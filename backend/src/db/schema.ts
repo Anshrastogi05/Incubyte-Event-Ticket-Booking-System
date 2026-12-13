@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -80,6 +81,9 @@ export const bookings = pgTable(
     index('bookings_user_id_idx').on(table.userId),
     index('bookings_event_id_idx').on(table.eventId),
     index('bookings_status_idx').on(table.status),
+    uniqueIndex('bookings_user_event_active_uidx')
+      .on(table.userId, table.eventId)
+      .where(sql`${table.status} = 'CONFIRMED'`),
     check('bookings_tickets_positive', sql`${table.tickets} > 0`),
     check('bookings_total_price_non_negative', sql`${table.totalPrice} >= 0`),
   ],

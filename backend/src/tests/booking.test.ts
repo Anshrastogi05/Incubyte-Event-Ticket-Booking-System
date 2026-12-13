@@ -144,7 +144,7 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
     expect(exceedRes.status).toBe(409);
   });
 
-  it('books multiple tickets and permits the same user to book more tickets for the same event with frozen prices', async () => {
+  it('books multiple tickets, enforces one active booking per user/event, permits other events & rebooking after cancel, and freezes prices', async () => {
     const event = await eventRepository.create({
       eventCode: 'CONF-2027',
       name: 'Systems Summit',
@@ -152,6 +152,15 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
       category: 'Technology',
       eventDate: futureDate(10),
       ticketPrice: 149.5,
+      availableSeats: 10,
+    });
+    const secondEvent = await eventRepository.create({
+      eventCode: 'CONF-2028',
+      name: 'Database Internals Day',
+      venue: 'Pune Hall',
+      category: 'Technology',
+      eventDate: futureDate(12),
+      ticketPrice: 120,
       availableSeats: 10,
     });
 
@@ -169,22 +178,22 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
       status: 'CONFIRMED',
     });
 
-    // Same user books another ticket for the same event
-    const moreRes = await request(app)
+    // Duplicate active booking for the same event must be rejected with 409
+    const duplicateRes = await request(app)
       .post(`/api/events/${event.id}/book`)
       .set('Authorization', `Bearer ${userToken}`)
       .send({ tickets: 1 });
-    expect(moreRes.status).toBe(201);
-    expect(moreRes.body.booking).toMatchObject({
-      userId,
-      eventId: event.id,
-      tickets: 1,
-      totalPrice: 149.5,
-      status: 'CONFIRMED',
-    });
+    expect(duplicateRes.status).toBe(409);
+
+    // Same user can still book a different event
+    const otherEventRes = await request(app)
+      .post(`/api/events/${secondEvent.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 });
+    expect(otherEventRes.status).toBe(201);
 
     const refreshedEvent = await eventRepository.findById(event.id);
-    expect(refreshedEvent?.availableSeats).toBe(7);
+    expect(refreshedEvent?.availableSeats).toBe(8);
 
     // Update ticket price later; earlier booking totalPrice must remain intact
     const priceChangeRes = await request(app)
@@ -195,6 +204,27 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
 
     const storedBooking = await bookingRepository.findById(res.body.booking.id);
     expect(storedBooking?.totalPrice).toBe(299);
+
+    // Cancelling the active booking restores seats and allows rebooking
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${res.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(cancelRes.status).toBe(200);
+    expect((await eventRepository.findById(event.id))?.availableSeats).toBe(10);
+
+    const rebookRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+    expect(rebookRes.status).toBe(201);
+    expect(rebookRes.body.booking).toMatchObject({
+      userId,
+      eventId: event.id,
+      tickets: 1,
+      totalPrice: 500,
+      status: 'CONFIRMED',
+    });
+    expect((await eventRepository.findById(event.id))?.availableSeats).toBe(9);
   });
 });
 

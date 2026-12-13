@@ -23,6 +23,21 @@ function mapBookingRow(row: BookingRow): BookingRecord {
   };
 }
 
+function isActiveBookingUniqueError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const pgError = (error as { cause?: unknown }).cause ?? error;
+  if (!pgError || typeof pgError !== 'object') {
+    return false;
+  }
+  const { code, constraint } = pgError as { code?: string; constraint?: string };
+  return (
+    code === '23505' &&
+    (!constraint || constraint === 'bookings_user_event_active_uidx')
+  );
+}
+
 export class PgBookingRepository implements IBookingRepository {
   constructor(private readonly db: Database) {}
 
@@ -31,56 +46,80 @@ export class PgBookingRepository implements IBookingRepository {
   ): Promise<BookingRecord> {
     const now = input.now ?? new Date();
 
-    return this.db.transaction(async (tx) => {
-      const [event] = await tx
-        .select()
-        .from(events)
-        .where(eq(events.id, input.eventId))
-        .limit(1);
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [event] = await tx
+          .select()
+          .from(events)
+          .where(eq(events.id, input.eventId))
+          .limit(1);
 
-      if (!event) {
-        throw new NotFoundError('Event not found');
+        if (!event) {
+          throw new NotFoundError('Event not found');
+        }
+        if (event.eventDate.getTime() <= now.getTime()) {
+          throw new BadRequestError('Cannot book tickets for a past event');
+        }
+
+        const [existingActive] = await tx
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(
+            and(
+              eq(bookings.userId, input.userId),
+              eq(bookings.eventId, input.eventId),
+              eq(bookings.status, 'CONFIRMED'),
+            ),
+          )
+          .limit(1);
+
+        if (existingActive) {
+          throw new ConflictError('You already have an active booking for this event');
+        }
+
+        if (event.availableSeats === 0) {
+          throw new ConflictError('Event is sold out');
+        }
+
+        const [updatedEvent] = await tx
+          .update(events)
+          .set({
+            availableSeats: sql`${events.availableSeats} - ${input.tickets}`,
+          })
+          .where(
+            and(
+              eq(events.id, input.eventId),
+              gte(events.availableSeats, input.tickets),
+              gt(events.eventDate, now),
+            ),
+          )
+          .returning();
+
+        if (!updatedEvent) {
+          throw new ConflictError('Not enough available seats for the requested ticket quantity');
+        }
+
+        const totalPrice = Number((Number(updatedEvent.ticketPrice) * input.tickets).toFixed(2));
+
+        const [bookingRow] = await tx
+          .insert(bookings)
+          .values({
+            userId: input.userId,
+            eventId: input.eventId,
+            tickets: input.tickets,
+            totalPrice: totalPrice.toFixed(2),
+            status: 'CONFIRMED',
+          })
+          .returning();
+
+        return mapBookingRow(bookingRow);
+      });
+    } catch (error) {
+      if (isActiveBookingUniqueError(error)) {
+        throw new ConflictError('You already have an active booking for this event');
       }
-      if (event.eventDate.getTime() <= now.getTime()) {
-        throw new BadRequestError('Cannot book tickets for a past event');
-      }
-      if (event.availableSeats === 0) {
-        throw new ConflictError('Event is sold out');
-      }
-
-      const [updatedEvent] = await tx
-        .update(events)
-        .set({
-          availableSeats: sql`${events.availableSeats} - ${input.tickets}`,
-        })
-        .where(
-          and(
-            eq(events.id, input.eventId),
-            gte(events.availableSeats, input.tickets),
-            gt(events.eventDate, now),
-          ),
-        )
-        .returning();
-
-      if (!updatedEvent) {
-        throw new ConflictError('Not enough available seats for the requested ticket quantity');
-      }
-
-      const totalPrice = Number((Number(updatedEvent.ticketPrice) * input.tickets).toFixed(2));
-
-      const [bookingRow] = await tx
-        .insert(bookings)
-        .values({
-          userId: input.userId,
-          eventId: input.eventId,
-          tickets: input.tickets,
-          totalPrice: totalPrice.toFixed(2),
-          status: 'CONFIRMED',
-        })
-        .returning();
-
-      return mapBookingRow(bookingRow);
-    });
+      throw error;
+    }
   }
 
   async cancelBookingTransactional(

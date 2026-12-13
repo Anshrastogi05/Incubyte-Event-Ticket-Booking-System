@@ -192,15 +192,6 @@ export function MyBookingsPage() {
                       {booking.status}
                     </span>
 
-                    {!eventStarted && (
-                      <Link
-                        to={`/events?eventId=${booking.event.id}&bookMore=1`}
-                        className="wf-btn wf-btn--primary"
-                      >
-                        Book more ticket
-                      </Link>
-                    )}
-
                     <button
                       type="button"
                       disabled={!canCancel || isBusy}
