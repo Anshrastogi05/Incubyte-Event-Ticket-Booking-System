@@ -28,6 +28,8 @@ describe('Frontend Application', () => {
     expect(
       screen.getByRole('heading', { name: /Live events, clear seating/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Incubyte Events home' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('brand-logo')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Events' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole('link', { name: /Sign in/i }).length).toBeGreaterThanOrEqual(1);

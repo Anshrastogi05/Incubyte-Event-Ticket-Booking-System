@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import { BrandLogo } from './components/BrandLogo';
 import { Navbar } from './components/Navbar';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { EventsPage } from './pages/EventsPage';
@@ -38,7 +39,10 @@ export function App() {
       </main>
       <footer className="wf-footer">
         <div className="container flex flex-wrap items-center justify-between gap-4">
-          <span>Incubyte Event Ticket Booking System</span>
+          <span className="inline-flex items-center gap-2 text-ink font-medium">
+            <BrandLogo size={20} />
+            <span>Incubyte Event Ticket Booking System</span>
+          </span>
           <div className="flex items-center gap-4">
             <Link to="/events" className="hover:text-ink">
               Events

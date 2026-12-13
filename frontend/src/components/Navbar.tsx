@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { BrandLogo } from './BrandLogo';
 
 export function Navbar() {
   const { user, logout } = useAuth();
@@ -11,9 +12,10 @@ export function Navbar() {
           <Link
             to="/"
             aria-label="Incubyte Events home"
-            className="text-base font-extrabold tracking-tight text-paper no-underline"
+            className="inline-flex items-center gap-2.5 text-base font-extrabold tracking-tight text-paper no-underline"
           >
-            Incubyte Events
+            <BrandLogo size={26} />
+            <span>Incubyte Events</span>
           </Link>
           <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <NavLink to="/" end className="wf-nav-link">
