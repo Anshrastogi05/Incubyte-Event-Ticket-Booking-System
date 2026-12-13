@@ -35,18 +35,37 @@ export interface AppDependencies {
   enableRateLimit?: boolean;
   authRateLimitMax?: number;
   apiRateLimitMax?: number;
+  corsOrigin?: string;
+}
+
+function parseCorsOrigins(rawOrigin: string): string[] {
+  return rawOrigin
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
   const isTestRuntime = env.NODE_ENV === 'test' || process.env.VITEST === 'true';
   const rateLimitEnabled = deps.enableRateLimit ?? !isTestRuntime;
+  const allowedOrigins = parseCorsOrigins(deps.corsOrigin ?? env.CORS_ORIGIN);
 
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
   app.disable('x-powered-by');
   app.use(securityHeaders);
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/+$/, '');
+        callback(null, allowedOrigins.includes(normalized));
+      },
       credentials: true,
     }),
   );

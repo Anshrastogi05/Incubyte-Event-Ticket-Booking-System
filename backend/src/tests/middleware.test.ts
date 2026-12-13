@@ -4,6 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { env, loadEnv } from '../config/env';
+import { resolvePgSslOption } from '../db';
 import { seedAdmin } from '../db/seed';
 import { errorHandler } from '../middleware/errorHandler';
 import { InMemoryEventRepository, InMemoryUserRepository } from './helpers/inMemoryRepositories';
@@ -139,5 +140,39 @@ describe('Middleware, Health & Seed Safeguards', () => {
       .get('/api/bookings/me')
       .set('Authorization', 'Token abc');
     expect(badSchemeRes.status).toBe(401);
+  });
+
+  it('supports comma-separated CORS_ORIGIN allowlist for Vercel + Render frontends and blocks unknown origins', async () => {
+    const app = createApp({
+      userRepository: new InMemoryUserRepository(),
+      eventRepository: new InMemoryEventRepository(),
+      corsOrigin: 'https://events-app.vercel.app, https://events-web.onrender.com',
+    });
+
+    const vercelRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://events-app.vercel.app');
+    expect(vercelRes.headers['access-control-allow-origin']).toBe('https://events-app.vercel.app');
+
+    const renderRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://events-web.onrender.com');
+    expect(renderRes.headers['access-control-allow-origin']).toBe('https://events-web.onrender.com');
+
+    const blockedRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://untrusted-origin.example');
+    expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('enables PostgreSQL SSL for Render/sslmode hosts without breaking local hosts', () => {
+    expect(resolvePgSslOption('postgresql://postgres:pass@127.0.0.1:5432/db')).toBeUndefined();
+    expect(resolvePgSslOption('postgresql://postgres:pass@postgres:5432/db')).toBeUndefined();
+    expect(
+      resolvePgSslOption('postgresql://user:pass@dpg-123.oregon-postgres.render.com/db'),
+    ).toEqual({ rejectUnauthorized: false });
+    expect(resolvePgSslOption('postgresql://user:pass@host:5432/db?sslmode=require')).toEqual({
+      rejectUnauthorized: false,
+    });
   });
 });

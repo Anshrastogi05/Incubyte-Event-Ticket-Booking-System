@@ -8,12 +8,31 @@ export type Database = NodePgDatabase<typeof schema>;
 let pool: Pool | null = null;
 let dbInstance: Database | null = null;
 
+export function resolvePgSslOption(
+  connectionString: string,
+): { rejectUnauthorized: boolean } | undefined {
+  if (process.env.DATABASE_SSL === 'false') {
+    return undefined;
+  }
+  if (
+    process.env.DATABASE_SSL === 'true' ||
+    connectionString.includes('sslmode=require') ||
+    connectionString.includes('.render.com')
+  ) {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+}
+
 export function createDbPool(connectionString?: string): Pool {
   const url = connectionString ?? env.DATABASE_URL;
   if (!url) {
     throw new Error('DATABASE_URL environment variable is required to connect to PostgreSQL.');
   }
-  return new Pool({ connectionString: url });
+  return new Pool({
+    connectionString: url,
+    ssl: resolvePgSslOption(url),
+  });
 }
 
 export function getDb(connectionString?: string): Database {
