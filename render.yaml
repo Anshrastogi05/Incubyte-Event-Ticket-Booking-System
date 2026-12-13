@@ -11,7 +11,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
-    startCommand: node dist/db/migrate.js && node dist/server.js
+    startCommand: node dist/db/migrate.js && if [ -n "$ADMIN_NAME" ] && [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then node dist/db/seed.js; fi && node dist/server.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
