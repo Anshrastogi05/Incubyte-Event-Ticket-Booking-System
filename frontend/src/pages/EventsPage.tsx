@@ -4,6 +4,7 @@ import { AuthPromptDialog } from '../components/AuthPromptDialog';
 import { BookingForm } from '../components/BookingForm';
 import { EventDetailsPanel } from '../components/EventDetailsPanel';
 import { useAuth } from '../hooks/useAuth';
+import { getMyBookings, type BookingWithEvent } from '../services/bookingService';
 import {
   fetchUpcomingEvents,
   isEventPast,
@@ -40,6 +41,7 @@ export function EventsPage() {
   const urlEventId = searchParams.get('eventId');
 
   const [events, setEvents] = useState<EventSummary[]>([]);
+  const [myBookings, setMyBookings] = useState<BookingWithEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -69,19 +71,32 @@ export function EventsPage() {
     [searchParams, setSearchParams],
   );
 
+  const loadMyBookingsSafe = useCallback(async () => {
+    if (!user || !token) {
+      setMyBookings([]);
+      return;
+    }
+    try {
+      const bookings = await getMyBookings();
+      setMyBookings(bookings);
+    } catch {
+      // Keep non-blocking if bookings endpoint is unavailable during read-only view
+    }
+  }, [user, token]);
+
   const loadUpcoming = useCallback(async () => {
     setLoading(true);
     setError(null);
     setIsSearchActive(false);
     try {
-      const list = await fetchUpcomingEvents();
+      const [list] = await Promise.all([fetchUpcomingEvents(), loadMyBookingsSafe()]);
       setEvents(list);
     } catch {
       setError('Unable to load upcoming events right now.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadMyBookingsSafe]);
 
   useEffect(() => {
     void loadUpcoming();
@@ -111,6 +126,16 @@ export function EventsPage() {
     () => events.find((item) => item.id === selectedEventId) ?? null,
     [events, selectedEventId],
   );
+
+  const activeBookingByEventId = useMemo(() => {
+    const map = new Map<string, BookingWithEvent>();
+    for (const booking of myBookings) {
+      if (booking.status === 'CONFIRMED') {
+        map.set(booking.eventId, booking);
+      }
+    }
+    return map;
+  }, [myBookings]);
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
@@ -169,13 +194,13 @@ export function EventsPage() {
       if (filters.endDate) params.endDate = new Date(`${filters.endDate}T23:59:59.999Z`).toISOString();
       if (filters.minPrice !== '') params.minPrice = Number(filters.minPrice);
       if (filters.maxPrice !== '') params.maxPrice = Number(filters.maxPrice);
-      const results = await searchEvents(params);
+      const [results] = await Promise.all([searchEvents(params), loadMyBookingsSafe()]);
       setEvents(results);
       return;
     }
-    const list = await fetchUpcomingEvents();
+    const [list] = await Promise.all([fetchUpcomingEvents(), loadMyBookingsSafe()]);
     setEvents(list);
-  }, [isSearchActive, filters]);
+  }, [isSearchActive, filters, loadMyBookingsSafe]);
 
   const handleClearFilters = async () => {
     setFilters(EMPTY_FILTERS);
@@ -347,12 +372,31 @@ export function EventsPage() {
           {selectedEvent && (
             <EventDetailsPanel
               event={selectedEvent}
+              hasActiveBooking={activeBookingByEventId.has(selectedEvent.id)}
               onClose={() => handleSelectEvent(null)}
               bookingSlot={
                 user && token ? (
                   <BookingForm
                     key={selectedEvent.id}
                     event={selectedEvent}
+                    existingBooking={activeBookingByEventId.get(selectedEvent.id) ?? null}
+                    onBookingCreated={(booking) => {
+                      setMyBookings((prev) => [
+                        {
+                          ...booking,
+                          event: {
+                            id: selectedEvent.id,
+                            eventCode: selectedEvent.eventCode,
+                            name: selectedEvent.name,
+                            venue: selectedEvent.venue,
+                            category: selectedEvent.category,
+                            eventDate: selectedEvent.eventDate,
+                            ticketPrice: selectedEvent.ticketPrice,
+                          },
+                        },
+                        ...prev.filter((b) => b.eventId !== booking.eventId),
+                      ]);
+                    }}
                     onRefreshEvents={refreshActiveView}
                   />
                 ) : (
@@ -430,6 +474,7 @@ export function EventsPage() {
                     const past = isEventPast(event.eventDate);
                     const soldOut = event.availableSeats <= 0;
                     const isSelected = selectedEventId === event.id;
+                    const isAlreadyBooked = activeBookingByEventId.has(event.id);
                     return (
                       <tr key={event.id}>
                         <td className="font-medium text-ink">{event.eventCode}</td>
@@ -444,6 +489,7 @@ export function EventsPage() {
                           }`}
                         >
                           {past ? 'Past event' : soldOut ? 'Sold out' : `${event.availableSeats} seats`}
+                          {isAlreadyBooked && ' (Booked)'}
                         </td>
                         <td>
                           <button

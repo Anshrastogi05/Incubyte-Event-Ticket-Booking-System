@@ -1,18 +1,28 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
   numeric,
   pgEnum,
   pgTable,
+  text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 
 export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN']);
 export const bookingStatusEnum = pgEnum('booking_status', ['CONFIRMED', 'CANCELLED']);
+export const activityActionEnum = pgEnum('activity_action', [
+  'BOOKING_CREATED',
+  'BOOKING_CANCELLED',
+  'EVENT_CREATED',
+  'EVENT_UPDATED',
+  'SEATS_ADDED',
+]);
 
 export const users = pgTable(
   'users',
@@ -33,11 +43,13 @@ export const events = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     eventCode: varchar('event_code', { length: 64 }).notNull().unique(),
     name: varchar('name', { length: 200 }).notNull(),
+    description: text('description'),
     venue: varchar('venue', { length: 200 }).notNull(),
     category: varchar('category', { length: 100 }).notNull(),
     eventDate: timestamp('event_date', { withTimezone: true }).notNull(),
     ticketPrice: numeric('ticket_price', { precision: 10, scale: 2 }).notNull(),
     availableSeats: integer('available_seats').notNull(),
+    isFeatured: boolean('is_featured').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -69,8 +81,28 @@ export const bookings = pgTable(
     index('bookings_user_id_idx').on(table.userId),
     index('bookings_event_id_idx').on(table.eventId),
     index('bookings_status_idx').on(table.status),
+    uniqueIndex('bookings_user_event_active_uidx')
+      .on(table.userId, table.eventId)
+      .where(sql`${table.status} = 'CONFIRMED'`),
     check('bookings_tickets_positive', sql`${table.tickets} > 0`),
     check('bookings_total_price_non_negative', sql`${table.totalPrice} >= 0`),
+  ],
+);
+
+export const activityLogs = pgTable(
+  'activity_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actionType: activityActionEnum('action_type').notNull(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    eventId: uuid('event_id').references(() => events.id, { onDelete: 'set null' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    summary: varchar('summary', { length: 500 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('activity_logs_created_at_idx').on(table.createdAt),
+    index('activity_logs_action_type_idx').on(table.actionType),
   ],
 );
 
@@ -80,3 +112,5 @@ export type EventRow = typeof events.$inferSelect;
 export type NewEventRow = typeof events.$inferInsert;
 export type BookingRow = typeof bookings.$inferSelect;
 export type NewBookingRow = typeof bookings.$inferInsert;
+export type ActivityLogRow = typeof activityLogs.$inferSelect;
+export type NewActivityLogRow = typeof activityLogs.$inferInsert;

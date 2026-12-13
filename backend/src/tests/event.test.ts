@@ -530,4 +530,70 @@ describe('Event Management Module', () => {
       expect(okRes.body.event.availableSeats).toBe(35);
     });
   });
+
+  describe('Description, Featured status, and totalSeats integrity', () => {
+    it('supports description & isFeatured and prevents reducing totalSeats below reserved seats', async () => {
+      const { InMemoryBookingRepository } = await import('./helpers/inMemoryRepositories');
+      const bookingRepo = new InMemoryBookingRepository(eventRepository);
+      const user = await userRepository.create({
+        name: 'Reserved User',
+        email: 'res-seat@example.com',
+        passwordHash: 'hashed',
+        role: 'USER',
+      });
+      const localApp = createApp({
+        userRepository,
+        eventRepository,
+        bookingRepository: bookingRepo,
+      });
+
+      const createRes = await request(localApp)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode: 'FEAT-1',
+          name: 'Featured Tech Keynote',
+          description: 'Annual architecture keynote session.',
+          venue: 'Main Auditorium',
+          category: 'Technology',
+          eventDate: futureDate(6),
+          ticketPrice: 180,
+          availableSeats: 12,
+          isFeatured: true,
+        });
+
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.event).toMatchObject({
+        description: 'Annual architecture keynote session.',
+        isFeatured: true,
+      });
+
+      const eventId = createRes.body.event.id as string;
+      const buyerToken = signAuthToken({ userId: user.id, email: user.email, role: 'USER' });
+
+      const bookRes = await request(localApp)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${buyerToken}`)
+        .send({ tickets: 5 });
+      expect(bookRes.status).toBe(201);
+
+      // Cannot lower totalSeats below 5 already-booked tickets
+      const tooLowRes = await request(localApp)
+        .put(`/api/events/${eventId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ totalSeats: 4 });
+      expect(tooLowRes.status).toBe(409);
+
+      // Updating totalSeats to 20 yields 15 availableSeats (20 - 5 reserved)
+      const resizeRes = await request(localApp)
+        .put(`/api/events/${eventId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ totalSeats: 20, isFeatured: false });
+      expect(resizeRes.status).toBe(200);
+      expect(resizeRes.body.event).toMatchObject({
+        availableSeats: 15,
+        isFeatured: false,
+      });
+    });
+  });
 });

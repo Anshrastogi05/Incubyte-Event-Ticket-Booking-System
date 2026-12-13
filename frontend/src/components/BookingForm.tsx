@@ -7,6 +7,8 @@ import { type EventSummary } from '../services/eventService';
 
 interface BookingFormProps {
   event: EventSummary;
+  existingBooking?: BookingRecord | null;
+  onBookingCreated?: (booking: BookingRecord) => void;
   onRefreshEvents: () => Promise<void>;
 }
 
@@ -14,7 +16,12 @@ interface BookingFormValues {
   tickets: number;
 }
 
-export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
+export function BookingForm({
+  event,
+  existingBooking = null,
+  onBookingCreated,
+  onRefreshEvents,
+}: BookingFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
 
@@ -36,18 +43,24 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
     reset({ tickets: 1 });
   }, [event.id, reset]);
 
+  const activeBooking = confirmedBooking ?? existingBooking;
+
   const watchedTickets = Number(watch('tickets'));
   const previewQty =
     Number.isFinite(watchedTickets) && watchedTickets > 0 ? Math.floor(watchedTickets) : 0;
   const estimatedTotal = (event.ticketPrice * previewQty).toFixed(2);
 
   const onSubmit = async (values: BookingFormValues) => {
+    if (activeBooking) {
+      return;
+    }
     setServerError(null);
     setConfirmedBooking(null);
 
     try {
       const booking = await bookEventTickets(event.id, Number(values.tickets));
       setConfirmedBooking(booking);
+      onBookingCreated?.(booking);
       await onRefreshEvents();
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -65,7 +78,14 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
 
   return (
     <div className="border-t border-rule pt-4 space-y-4">
-      <h3 className="text-base font-extrabold text-ink">Book tickets</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-extrabold text-ink">Book tickets</h3>
+        {activeBooking && (
+          <span className="border border-ok bg-paper-2 px-2.5 py-1 text-xs font-extrabold text-ok">
+            Already Booked
+          </span>
+        )}
+      </div>
 
       {serverError && (
         <p role="alert" className="border-l-4 border-error bg-paper-2 p-3 text-sm text-error">
@@ -73,33 +93,30 @@ export function BookingForm({ event, onRefreshEvents }: BookingFormProps) {
         </p>
       )}
 
-      {confirmedBooking ? (
+      {activeBooking ? (
         <div role="status" className="border-l-4 border-accent bg-paper-2 p-4 space-y-3 text-sm">
-          <p className="font-extrabold text-ink">Booking confirmed</p>
-          <p className="text-ink-2">
-            Booking ID: <strong className="num">{confirmedBooking.id}</strong>
+          <p className="font-extrabold text-ink">
+            {confirmedBooking ? 'Booking confirmed' : 'Active booking on file'}
           </p>
           <p className="text-ink-2">
-            Tickets: <strong className="num">{confirmedBooking.tickets}</strong>, Total charged:{' '}
-            <strong className="num">{confirmedBooking.totalPrice.toFixed(2)}</strong>
+            Booking ID: <strong className="num">{activeBooking.id}</strong>
           </p>
+          <p className="text-ink-2">
+            Tickets: <strong className="num">{activeBooking.tickets}</strong>, Total charged:{' '}
+            <strong className="num">{activeBooking.totalPrice.toFixed(2)}</strong>
+          </p>
+          {activeBooking.bookingDate && (
+            <p className="text-ink-2">
+              Booked on: <span>{new Date(activeBooking.bookingDate).toLocaleString()}</span>
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link to="/bookings" className="wf-btn wf-btn--primary">
               View in My Bookings
             </Link>
-            {event.availableSeats > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmedBooking(null);
-                  setServerError(null);
-                  reset({ tickets: 1 });
-                }}
-                className="wf-btn wf-btn--secondary"
-              >
-                Book more tickets
-              </button>
-            )}
+            <button type="button" disabled className="wf-btn wf-btn--secondary">
+              Already Booked
+            </button>
           </div>
         </div>
       ) : (

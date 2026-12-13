@@ -1,5 +1,7 @@
 import {
+  type ActivityLogRecord,
   type EventRecord,
+  type IActivityLogRepository,
   type IBookingRepository,
   type IEventRepository,
 } from '../repositories/types';
@@ -15,24 +17,29 @@ export interface AdminOverviewMetrics {
 
 export interface AdminEventOverview extends EventRecord {
   confirmedTickets: number;
+  bookedSeats: number;
   totalSeats: number;
+  occupancyPercentage: number;
 }
 
 export interface AdminOverviewData {
   metrics: AdminOverviewMetrics;
   events: AdminEventOverview[];
+  recentActivity: ActivityLogRecord[];
 }
 
 export class AdminService {
   constructor(
     private readonly eventRepository: IEventRepository,
     private readonly bookingRepository: IBookingRepository,
+    private readonly activityLogRepository?: IActivityLogRepository,
   ) {}
 
   async getOverview(referenceDate: Date = new Date()): Promise<AdminOverviewData> {
-    const [allEvents, summary] = await Promise.all([
+    const [allEvents, summary, recentActivity] = await Promise.all([
       this.eventRepository.findAll(),
       this.bookingRepository.getSystemSummary(),
+      this.activityLogRepository ? this.activityLogRepository.findRecent(25) : Promise.resolve([]),
     ]);
 
     const refTime = referenceDate.getTime();
@@ -43,10 +50,16 @@ export class AdminService {
         upcomingEvents += 1;
       }
       const confirmedTickets = summary.confirmedTicketsByEvent[event.id] ?? 0;
+      const totalSeats = event.availableSeats + confirmedTickets;
+      const occupancyPercentage =
+        totalSeats > 0 ? Math.round((confirmedTickets / totalSeats) * 100) : 0;
+
       return {
         ...event,
         confirmedTickets,
-        totalSeats: event.availableSeats + confirmedTickets,
+        bookedSeats: confirmedTickets,
+        totalSeats,
+        occupancyPercentage,
       };
     });
 
@@ -60,7 +73,7 @@ export class AdminService {
         totalTicketsBooked: summary.totalTicketsBooked,
       },
       events: eventsWithTotals,
+      recentActivity,
     };
   }
 }
-

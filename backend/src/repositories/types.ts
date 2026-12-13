@@ -27,32 +27,39 @@ export interface EventRecord {
   id: string;
   eventCode: string;
   name: string;
+  description: string | null;
   venue: string;
   category: string;
   eventDate: Date;
   ticketPrice: number;
   availableSeats: number;
+  isFeatured: boolean;
   createdAt: Date;
 }
 
 export interface CreateEventInput {
   eventCode: string;
   name: string;
+  description?: string | null;
   venue: string;
   category: string;
   eventDate: Date;
   ticketPrice: number;
   availableSeats: number;
+  isFeatured?: boolean;
 }
 
 export interface UpdateEventInput {
   eventCode?: string;
   name?: string;
+  description?: string | null;
   venue?: string;
   category?: string;
   eventDate?: Date;
   ticketPrice?: number;
   availableSeats?: number;
+  totalSeats?: number;
+  isFeatured?: boolean;
 }
 
 export interface EventSearchFilters {
@@ -135,5 +142,36 @@ export interface IBookingRepository {
   cancelBookingTransactional(input: CancelBookingTransactionalInput): Promise<BookingRecord>;
   findById(id: string): Promise<BookingRecord | null>;
   findByUserId(userId: string): Promise<BookingWithEventRecord[]>;
+  getConfirmedTicketsCount(eventId: string): Promise<number>;
   getSystemSummary(): Promise<BookingSystemSummary>;
+}
+
+export type ActivityActionType =
+  | 'BOOKING_CREATED'
+  | 'BOOKING_CANCELLED'
+  | 'EVENT_CREATED'
+  | 'EVENT_UPDATED'
+  | 'SEATS_ADDED';
+
+export interface ActivityLogRecord {
+  id: string;
+  actionType: ActivityActionType;
+  actorId: string | null;
+  eventId: string | null;
+  bookingId: string | null;
+  summary: string;
+  createdAt: Date;
+}
+
+export interface CreateActivityLogInput {
+  actionType: ActivityActionType;
+  actorId?: string | null;
+  eventId?: string | null;
+  bookingId?: string | null;
+  summary: string;
+}
+
+export interface IActivityLogRepository {
+  record(input: CreateActivityLogInput): Promise<ActivityLogRecord>;
+  findRecent(limit?: number): Promise<ActivityLogRecord[]>;
 }

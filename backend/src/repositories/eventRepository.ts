@@ -14,11 +14,13 @@ function mapEventRow(row: EventRow): EventRecord {
     id: row.id,
     eventCode: row.eventCode,
     name: row.name,
+    description: row.description ?? null,
     venue: row.venue,
     category: row.category,
     eventDate: row.eventDate,
     ticketPrice: Number(row.ticketPrice),
     availableSeats: row.availableSeats,
+    isFeatured: row.isFeatured,
     createdAt: row.createdAt,
   };
 }
@@ -32,11 +34,13 @@ export class PgEventRepository implements IEventRepository {
       .values({
         eventCode: input.eventCode,
         name: input.name,
+        description: input.description ?? null,
         venue: input.venue,
         category: input.category,
         eventDate: input.eventDate,
         ticketPrice: input.ticketPrice.toFixed(2),
         availableSeats: input.availableSeats,
+        isFeatured: input.isFeatured ?? false,
       })
       .returning();
 
@@ -116,11 +120,13 @@ export class PgEventRepository implements IEventRepository {
 
     if (input.eventCode !== undefined) values.eventCode = input.eventCode;
     if (input.name !== undefined) values.name = input.name;
+    if (input.description !== undefined) values.description = input.description;
     if (input.venue !== undefined) values.venue = input.venue;
     if (input.category !== undefined) values.category = input.category;
     if (input.eventDate !== undefined) values.eventDate = input.eventDate;
     if (input.ticketPrice !== undefined) values.ticketPrice = input.ticketPrice.toFixed(2);
     if (input.availableSeats !== undefined) values.availableSeats = input.availableSeats;
+    if (input.isFeatured !== undefined) values.isFeatured = input.isFeatured;
 
     if (Object.keys(values).length === 0) {
       return this.findById(id);

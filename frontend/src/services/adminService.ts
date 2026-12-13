@@ -10,35 +10,62 @@ export interface AdminOverviewMetrics {
   totalTicketsBooked: number;
 }
 
+export type ActivityActionType =
+  | 'BOOKING_CREATED'
+  | 'BOOKING_CANCELLED'
+  | 'EVENT_CREATED'
+  | 'EVENT_UPDATED'
+  | 'SEATS_ADDED';
+
+export interface AdminActivityLog {
+  id: string;
+  actionType: ActivityActionType;
+  actorId: string | null;
+  eventId: string | null;
+  bookingId: string | null;
+  summary: string;
+  createdAt: string;
+}
+
 export interface AdminEventOverview extends EventSummary {
+  description: string | null;
+  isFeatured: boolean;
   confirmedTickets: number;
+  bookedSeats: number;
   totalSeats: number;
+  occupancyPercentage: number;
   createdAt?: string;
 }
 
 export interface AdminOverviewResponse {
   metrics: AdminOverviewMetrics;
   events: AdminEventOverview[];
+  recentActivity: AdminActivityLog[];
 }
 
 export interface CreateAdminEventPayload {
   eventCode: string;
   name: string;
+  description?: string | null;
   venue: string;
   category: string;
   eventDate: string;
   ticketPrice: number;
   availableSeats: number;
+  isFeatured?: boolean;
 }
 
 export interface UpdateAdminEventPayload {
   eventCode?: string;
   name?: string;
+  description?: string | null;
   venue?: string;
   category?: string;
   eventDate?: string;
   ticketPrice?: number;
   availableSeats?: number;
+  totalSeats?: number;
+  isFeatured?: boolean;
 }
 
 interface EventMutationResponse {
@@ -76,4 +103,3 @@ export async function addAdminEventSeats(
   });
   return data.event;
 }
-

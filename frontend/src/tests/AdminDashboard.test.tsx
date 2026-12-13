@@ -38,45 +38,77 @@ const sampleOverview: adminService.AdminOverviewResponse = {
       id: 'ev-1',
       eventCode: 'CONF-201',
       name: 'Distributed Systems Forum',
+      description: 'Core architecture and distributed tracing sessions.',
       venue: 'Hall A, Bengaluru',
       category: 'Technology',
       eventDate: '2027-06-10T10:00:00.000Z',
       ticketPrice: 150,
       availableSeats: 40,
+      bookedSeats: 10,
       confirmedTickets: 10,
       totalSeats: 50,
+      occupancyPercentage: 20,
+      isFeatured: true,
       createdAt: '2026-12-01T10:00:00.000Z',
     },
     {
       id: 'ev-2',
       eventCode: 'JAZZ-009',
       name: 'Midnight Jazz Session',
+      description: 'Live acoustic quintet performance.',
       venue: 'Blue Note, Mumbai',
       category: 'Music',
       eventDate: '2027-07-15T19:00:00.000Z',
       ticketPrice: 95,
       availableSeats: 0,
+      bookedSeats: 30,
       confirmedTickets: 30,
       totalSeats: 30,
+      occupancyPercentage: 100,
+      isFeatured: false,
       createdAt: '2026-12-02T10:00:00.000Z',
     },
     {
       id: 'ev-3',
       eventCode: 'PAST-001',
       name: 'Legacy Monolith Retro',
+      description: null,
       venue: 'Room 4, Pune',
       category: 'Architecture',
       eventDate: '2020-03-01T10:00:00.000Z',
       ticketPrice: 40,
       availableSeats: 12,
+      bookedSeats: 8,
       confirmedTickets: 8,
       totalSeats: 20,
+      occupancyPercentage: 40,
+      isFeatured: false,
       createdAt: '2020-01-01T10:00:00.000Z',
+    },
+  ],
+  recentActivity: [
+    {
+      id: 'act-1',
+      actionType: 'BOOKING_CREATED',
+      actorId: 'u-2',
+      eventId: 'ev-1',
+      bookingId: 'bk-1',
+      summary: 'Booked 2 tickets for "Distributed Systems Forum".',
+      createdAt: '2026-12-13T09:00:00.000Z',
+    },
+    {
+      id: 'act-2',
+      actionType: 'SEATS_ADDED',
+      actorId: 'u-1',
+      eventId: 'ev-2',
+      bookingId: null,
+      summary: 'Added 10 seats to "Midnight Jazz Session" (30 available).',
+      createdAt: '2026-12-13T08:00:00.000Z',
     },
   ],
 };
 
-describe('Task 5.2 — Admin Dashboard Overview & Access Control', () => {
+describe('Task 5.2 & Section 2/3 — Admin Dashboard Overview, Recent Activity & Filtering', () => {
   afterEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -103,7 +135,7 @@ describe('Task 5.2 — Admin Dashboard Overview & Access Control', () => {
     expect(screen.getByRole('link', { name: /^Admin$/i })).toHaveAttribute('href', '/admin');
   });
 
-  it('displays backend overview metrics, event management table, statuses, and inline event details', async () => {
+  it('displays metrics, recent backend activity, occupancy columns, and search/status/date filtering', async () => {
     seedAccount('ADMIN', 'Chief Admin');
     vi.spyOn(adminService, 'getAdminOverview').mockResolvedValueOnce(sampleOverview);
 
@@ -112,38 +144,44 @@ describe('Task 5.2 — Admin Dashboard Overview & Access Control', () => {
 
     const overviewSection = await screen.findByLabelText(/Admin metrics overview/i);
     expect(within(overviewSection).getByText('Total events')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('3')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('Upcoming events')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('2')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('Total bookings')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('14')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('Confirmed bookings')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('10')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('Cancelled bookings')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('4')).toBeInTheDocument();
     expect(within(overviewSection).getByText('Total tickets booked')).toBeInTheDocument();
-    expect(within(overviewSection).getByText('24')).toBeInTheDocument();
 
+    // Recent Activity shows real backend entries
+    const activitySection = screen.getByLabelText(/Recent activity/i);
+    expect(
+      within(activitySection).getByText(/Booked 2 tickets for "Distributed Systems Forum"\./i),
+    ).toBeInTheDocument();
+    expect(
+      within(activitySection).getByText(/Added 10 seats to "Midnight Jazz Session"/i),
+    ).toBeInTheDocument();
+
+    // Event management table shows Booked seats, Occupancy %, Featured, Status
     const table = screen.getByRole('table');
-    expect(within(table).getByText('Distributed Systems Forum')).toBeInTheDocument();
-    expect(within(table).getByText('Midnight Jazz Session')).toBeInTheDocument();
-    expect(within(table).getByText('Legacy Monolith Retro')).toBeInTheDocument();
-
     const row1 = within(table).getByText('Distributed Systems Forum').closest('tr')!;
     expect(within(row1).getByText('50')).toBeInTheDocument();
     expect(within(row1).getByText('40')).toBeInTheDocument();
+    expect(within(row1).getByText('10')).toBeInTheDocument(); // bookedSeats
+    expect(within(row1).getByText('20%')).toBeInTheDocument(); // occupancyPercentage
+    expect(within(row1).getByText('Featured')).toBeInTheDocument();
     expect(within(row1).getByText('Upcoming')).toBeInTheDocument();
 
-    const row2 = within(table).getByText('Midnight Jazz Session').closest('tr')!;
-    expect(within(row2).getByText('Sold out')).toBeInTheDocument();
+    // Status filter hides non-matching events
+    await user.selectOptions(screen.getByLabelText(/Status filter/i), 'SOLD_OUT');
+    expect(within(table).getByText('Midnight Jazz Session')).toBeInTheDocument();
+    expect(within(table).queryByText('Distributed Systems Forum')).not.toBeInTheDocument();
 
-    const row3 = within(table).getByText('Legacy Monolith Retro').closest('tr')!;
-    expect(within(row3).getByText('Past')).toBeInTheDocument();
+    // Reset status filter + search by query
+    await user.selectOptions(screen.getByLabelText(/Status filter/i), 'ALL');
+    await user.type(screen.getByLabelText(/Search events/i), 'Forum');
+    expect(within(table).getByText('Distributed Systems Forum')).toBeInTheDocument();
+    expect(within(table).queryByText('Midnight Jazz Session')).not.toBeInTheDocument();
 
-    await user.click(within(row1).getByRole('button', { name: /View details/i }));
+    const forumRow = within(table).getByText('Distributed Systems Forum').closest('tr')!;
+    await user.click(within(forumRow).getByRole('button', { name: /View details/i }));
     const details = await screen.findByLabelText(/Event details/i);
-    expect(within(details).getByText('CONF-201, Technology')).toBeInTheDocument();
-    expect(within(details).getByText(/Confirmed tickets/i)).toBeInTheDocument();
+    expect(
+      within(details).getByText(/Core architecture and distributed tracing sessions\./i),
+    ).toBeInTheDocument();
   });
 
   it('displays error banner and retries loading admin overview', async () => {

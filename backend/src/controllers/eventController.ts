@@ -14,7 +14,7 @@ export class EventController {
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const payload = createEventSchema.parse(req.body);
-      const event = await this.eventService.createEvent(payload);
+      const event = await this.eventService.createEvent(payload, req.user?.userId);
       res.status(201).json({ event });
     } catch (error) {
       next(error);
@@ -44,7 +44,7 @@ export class EventController {
     try {
       const { id } = eventIdParamSchema.parse(req.params);
       const payload = updateEventSchema.parse(req.body);
-      const event = await this.eventService.updateEvent(id, payload);
+      const event = await this.eventService.updateEvent(id, payload, req.user?.userId);
       res.status(200).json({ event });
     } catch (error) {
       next(error);
@@ -65,7 +65,7 @@ export class EventController {
     try {
       const { id } = eventIdParamSchema.parse(req.params);
       const { quantity } = addSeatsSchema.parse(req.body);
-      const event = await this.eventService.addSeats(id, quantity);
+      const event = await this.eventService.addSeats(id, quantity, req.user?.userId);
       res.status(200).json({ event });
     } catch (error) {
       next(error);

@@ -43,13 +43,15 @@
   - Inline confirmation prompt (`Confirm cancellation` / `Keep booking`) before calling `POST /api/bookings/:id/cancel`; disables cancellation for `CANCELLED` bookings and events that have already started; refreshes bookings from the server after cancellation without client-side seat restoration.
 - **Frontend Tests & UI Quality**:
   - Added `EventsDiscovery.test.tsx`, `BookingExperience.test.tsx`, `MyBookings.test.tsx`, `AdminDashboard.test.tsx`, `AdminEventActions.test.tsx`, and `OverviewDashboard.test.tsx` (23 total RTL tests across 7 files), Vite production build, and Hallmark `sloplint` checks.
-- **Single-Booking Guard & Live Overview (`/`, `HomePage.tsx`, `BookingForm.tsx`)**:
-  - Hides the booking form after a confirmed booking so users do not accidentally submit a duplicate booking, revealing an explicit **Book more tickets** button alongside **View in My Bookings**.
-  - Upgraded `/` Overview with a real-time per-second clock, live schedule snapshot (`Upcoming events`, `Total open seats`, `Active venues`, `Categories`), **Star event** spotlight with live countdown and `localStorage` persistence, and chronological upcoming schedule rows with category filters.
+- **Single Active Booking Per Event & Public Schedule (`/`, `/events`, `0001_aspiring_synch.sql`)**:
+  - Enforced one active (`CONFIRMED`) booking per user and event in PostgreSQL via partial unique index `bookings_user_event_active_uidx` and transactional checks (allowing rebooking only after cancellation).
+  - Updated `BookingForm.tsx` and `EventsPage.tsx` to display **Already Booked** status, disabled booking controls, existing booking details, and a **View in My Bookings** link for booked events.
+  - Opened `GET /api/events` and `GET /api/events/search` for public schedule browsing, added `AuthPromptDialog.tsx` (`Sign in` / `Register`) when signed-out users attempt to book, and upgraded `/` Overview for multi-event starring (`starred_events_<scope>`) and direct `/events?eventId=<id>` navigation.
+  - Enabled direct email-based password reset alongside existing token support (`ResetPasswordPage.tsx`, `AuthService.resetPassword`).
 - **Admin Dashboard (`/admin`, `AdminDashboardPage.tsx`, `AdminEventForm.tsx`, `GET /api/admin/overview`)**:
-  - Added ADMIN-only backend endpoint `GET /api/admin/overview` (`AdminService`, `AdminController`, `createAdminRouter`) aggregating live PostgreSQL metrics (`totalEvents`, `upcomingEvents`, `totalBookings`, `confirmedBookings`, `cancelledBookings`, `totalTicketsBooked` from `CONFIRMED` bookings) and per-event `totalSeats = availableSeats + confirmedTickets`.
-  - Protected `/admin` route and `Navbar` link strictly for `ADMIN`-role users, displaying Overview metrics, Event Management table (`Upcoming` / `Sold out` / `Past`), Create Event, Edit Event, Add More Seats, View Details, and confirmation-gated Delete Event with backend `409` integrity messaging.
-  - Added `backend/src/tests/admin.test.ts` (`3` tests including live PostgreSQL integration).
+  - Added `events.description`, `events.is_featured`, and PostgreSQL `activity_logs` via migration `0001_aspiring_synch.sql`, surfacing real backend **Recent Activity** (`BOOKING_CREATED`, `BOOKING_CANCELLED`, `EVENT_CREATED`, `EVENT_UPDATED`, `SEATS_ADDED`) and per-event `bookedSeats` / `occupancyPercentage` / `isFeatured`.
+  - Protected `/admin` route and `Navbar` link strictly for `ADMIN`-role users, adding search, status/date filters, sorting, pagination, **Mark/Remove featured**, and **Total seats** validation preventing reduction below already-reserved seats.
+  - Added PostgreSQL integration & concurrency coverage in `backend/src/tests/admin.test.ts`, `booking.test.ts`, `booking.concurrency.test.ts`, and `event.test.ts` (`71` total backend tests).
 
 ## Phase 4: Pending User Approval
 - Stopped after Admin Dashboard & Overview upgrades awaiting user review, verification, and explicit approval.

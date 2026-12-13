@@ -4,11 +4,13 @@ export interface EventSummary {
   id: string;
   eventCode: string;
   name: string;
+  description?: string | null;
   venue: string;
   category: string;
   eventDate: string;
   ticketPrice: number;
   availableSeats: number;
+  isFeatured?: boolean;
 }
 
 export interface EventSearchParams {

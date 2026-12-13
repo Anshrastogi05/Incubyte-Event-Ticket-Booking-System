@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminEventForm } from '../components/AdminEventForm';
 import { EventDetailsPanel } from '../components/EventDetailsPanel';
@@ -8,10 +8,30 @@ import {
   addAdminEventSeats,
   deleteAdminEvent,
   getAdminOverview,
+  updateAdminEvent,
+  type ActivityActionType,
   type AdminEventOverview,
   type AdminOverviewResponse,
 } from '../services/adminService';
 import { isEventPast } from '../services/eventService';
+
+type StatusFilter = 'ALL' | 'UPCOMING' | 'SOLD_OUT' | 'PAST';
+type AdminSortOption =
+  | 'date-asc'
+  | 'date-desc'
+  | 'seats-desc'
+  | 'seats-asc'
+  | 'occupancy-desc';
+
+const PAGE_SIZE = 6;
+
+const ACTIVITY_LABELS: Record<ActivityActionType, string> = {
+  BOOKING_CREATED: 'New booking',
+  BOOKING_CANCELLED: 'Cancellation',
+  EVENT_CREATED: 'Event created',
+  EVENT_UPDATED: 'Event updated',
+  SEATS_ADDED: 'Seats added',
+};
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError<{ error?: { message?: string } }>(error)) {
@@ -20,11 +40,22 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function getEventStatus(event: AdminEventOverview): { label: string; className: string } {
+function getEventStatusKey(event: AdminEventOverview): Exclude<StatusFilter, 'ALL'> {
   if (isEventPast(event.eventDate)) {
-    return { label: 'Past', className: 'text-muted' };
+    return 'PAST';
   }
   if (event.availableSeats <= 0) {
+    return 'SOLD_OUT';
+  }
+  return 'UPCOMING';
+}
+
+function getEventStatusDisplay(event: AdminEventOverview): { label: string; className: string } {
+  const key = getEventStatusKey(event);
+  if (key === 'PAST') {
+    return { label: 'Past', className: 'text-muted' };
+  }
+  if (key === 'SOLD_OUT') {
     return { label: 'Sold out', className: 'text-error' };
   }
   return { label: 'Upcoming', className: 'text-ok' };
@@ -49,8 +80,17 @@ export function AdminDashboardPage() {
   const [seatsError, setSeatsError] = useState<string | null>(null);
   const [seatsBusy, setSeatsBusy] = useState(false);
 
+  const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
   const [deleteEventId, setDeleteEventId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // Event Management search / filter / sort / pagination state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [sortBy, setSortBy] = useState<AdminSortOption>('date-asc');
+  const [currentPage, setCurrentPage] = useState(1);
 
   const loadOverview = useCallback(async () => {
     if (!isAdmin) {
@@ -71,6 +111,66 @@ export function AdminDashboardPage() {
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  const events = overview?.events ?? [];
+  const metrics = overview?.metrics;
+  const recentActivity = overview?.recentActivity ?? [];
+
+  const filteredAndSortedEvents = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const fromTime = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
+    const toTime = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
+
+    const filtered = events.filter((event) => {
+      if (query) {
+        const haystack =
+          `${event.name} ${event.eventCode} ${event.venue} ${event.category}`.toLowerCase();
+        if (!haystack.includes(query)) {
+          return false;
+        }
+      }
+      if (statusFilter !== 'ALL' && getEventStatusKey(event) !== statusFilter) {
+        return false;
+      }
+      const eventTime = new Date(event.eventDate).getTime();
+      if (fromTime !== null && !Number.isNaN(fromTime) && eventTime < fromTime) {
+        return false;
+      }
+      if (toTime !== null && !Number.isNaN(toTime) && eventTime > toTime) {
+        return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      switch (sortBy) {
+        case 'date-desc':
+          return new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime();
+        case 'seats-desc':
+          return b.availableSeats - a.availableSeats;
+        case 'seats-asc':
+          return a.availableSeats - b.availableSeats;
+        case 'occupancy-desc':
+          return b.occupancyPercentage - a.occupancyPercentage;
+        case 'date-asc':
+        default:
+          return new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime();
+      }
+    });
+
+    return filtered;
+  }, [events, searchQuery, statusFilter, fromDate, toDate, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAndSortedEvents.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedEvents = filteredAndSortedEvents.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, fromDate, toDate, sortBy]);
 
   if (!user) {
     return (
@@ -110,8 +210,6 @@ export function AdminDashboardPage() {
     );
   }
 
-  const events = overview?.events ?? [];
-  const metrics = overview?.metrics;
   const selectedEvent = events.find((item) => item.id === selectedEventId) ?? null;
   const editingEvent = events.find((item) => item.id === editingEventId) ?? null;
   const addSeatsEvent = events.find((item) => item.id === addSeatsEventId) ?? null;
@@ -134,6 +232,32 @@ export function AdminDashboardPage() {
     setActionError(null);
     setActionSuccess(message);
     await loadOverview();
+  };
+
+  const handleToggleFeatured = async (event: AdminEventOverview) => {
+    if (togglingFeaturedId) {
+      return;
+    }
+    setTogglingFeaturedId(event.id);
+    setActionError(null);
+    setActionSuccess(null);
+
+    try {
+      const nextFeatured = !event.isFeatured;
+      await updateAdminEvent(event.id, { isFeatured: nextFeatured });
+      setActionSuccess(
+        nextFeatured
+          ? `Marked ${event.name} as featured.`
+          : `Removed ${event.name} from featured events.`,
+      );
+      await loadOverview();
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Could not update featured status. Please try again.'),
+      );
+    } finally {
+      setTogglingFeaturedId(null);
+    }
   };
 
   const handleAddSeatsSubmit = async (e: FormEvent) => {
@@ -193,13 +317,17 @@ export function AdminDashboardPage() {
     }
   };
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilter !== 'ALL' || fromDate || toDate,
+  );
+
   return (
     <section className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-4">
         <div>
           <h1>Admin dashboard</h1>
           <p className="mt-2 text-sm text-muted">
-            System-wide event capacity, booking metrics, and event inventory controls.
+            System-wide event capacity, live booking telemetry, activity feed, and inventory controls.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -276,6 +404,36 @@ export function AdminDashboardPage() {
               </div>
             </section>
           )}
+
+          <section aria-label="Recent activity" className="space-y-3">
+            <h2 className="text-base font-extrabold text-ink">Recent activity</h2>
+            {recentActivity.length === 0 ? (
+              <div className="wf-well">
+                <p className="text-sm text-muted">
+                  No recent activity recorded yet. New bookings, cancellations, and event changes will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="wf-directory">
+                {recentActivity.slice(0, 8).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="wf-directory-row sm:grid-cols-12 sm:items-center gap-3"
+                  >
+                    <div className="sm:col-span-3">
+                      <span className="border border-rule bg-paper-2 px-2 py-0.5 text-xs font-extrabold text-ink">
+                        {ACTIVITY_LABELS[entry.actionType]}
+                      </span>
+                    </div>
+                    <p className="sm:col-span-6 text-sm text-ink">{entry.summary}</p>
+                    <p className="sm:col-span-3 text-xs text-muted sm:text-right num">
+                      {new Date(entry.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
           {formMode === 'create' && (
             <AdminEventForm
@@ -379,16 +537,14 @@ export function AdminDashboardPage() {
               event={selectedEvent}
               onClose={() => setSelectedEventId(null)}
               detailsSlot={
-                <div className="wf-well grid gap-4 text-sm sm:grid-cols-3">
+                <div className="wf-well grid gap-4 text-sm sm:grid-cols-4">
                   <div>
                     <p className="text-xs font-medium text-muted">Total seats</p>
                     <p className="mt-1 font-extrabold text-ink num">{selectedEvent.totalSeats}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-muted">Confirmed tickets</p>
-                    <p className="mt-1 font-extrabold text-ink num">
-                      {selectedEvent.confirmedTickets}
-                    </p>
+                    <p className="text-xs font-medium text-muted">Booked seats</p>
+                    <p className="mt-1 font-extrabold text-ink num">{selectedEvent.bookedSeats}</p>
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted">Remaining seats</p>
@@ -396,104 +552,255 @@ export function AdminDashboardPage() {
                       {selectedEvent.availableSeats}
                     </p>
                   </div>
+                  <div>
+                    <p className="text-xs font-medium text-muted">Occupancy</p>
+                    <p className="mt-1 font-extrabold text-ink num">
+                      {selectedEvent.occupancyPercentage}%
+                    </p>
+                  </div>
                 </div>
               }
             />
           )}
 
-          <section aria-label="Event management" className="space-y-3">
-            <h2 className="text-base font-extrabold text-ink">Event management</h2>
-            {events.length === 0 ? (
-              <div className="wf-panel">
-                <p className="text-sm text-muted">No events found in the database.</p>
+          <section aria-label="Event management" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-ink">Event management</h2>
+              <p className="text-xs text-muted num">
+                Showing {filteredAndSortedEvents.length} of {events.length} events
+              </p>
+            </div>
+
+            <div className="wf-panel grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <div>
+                <label htmlFor="admin-search-events" className="block text-xs font-medium text-ink">
+                  Search events
+                </label>
+                <input
+                  id="admin-search-events"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Title, venue, code…"
+                  className="wf-input mt-1"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-status-filter" className="block text-xs font-medium text-ink">
+                  Status filter
+                </label>
+                <select
+                  id="admin-status-filter"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  className="wf-input mt-1"
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="UPCOMING">Upcoming</option>
+                  <option value="SOLD_OUT">Sold out</option>
+                  <option value="PAST">Past</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="admin-from-date" className="block text-xs font-medium text-ink">
+                  From date
+                </label>
+                <input
+                  id="admin-from-date"
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="wf-input mt-1"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-to-date" className="block text-xs font-medium text-ink">
+                  To date
+                </label>
+                <input
+                  id="admin-to-date"
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="wf-input mt-1"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-sort-events" className="block text-xs font-medium text-ink">
+                  Sort by
+                </label>
+                <select
+                  id="admin-sort-events"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as AdminSortOption)}
+                  className="wf-input mt-1"
+                >
+                  <option value="date-asc">Date (soonest first)</option>
+                  <option value="date-desc">Date (latest first)</option>
+                  <option value="seats-desc">Availability (most seats)</option>
+                  <option value="seats-asc">Availability (fewest seats)</option>
+                  <option value="occupancy-desc">Occupancy (highest first)</option>
+                </select>
+              </div>
+
+              {hasActiveFilters && (
+                <div className="sm:col-span-2 lg:col-span-5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setStatusFilter('ALL');
+                      setFromDate('');
+                      setToDate('');
+                    }}
+                    className="wf-btn wf-btn--secondary"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {filteredAndSortedEvents.length === 0 ? (
+              <div className="wf-well">
+                <p className="text-sm text-muted">No events match the current filters.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="wf-table">
-                  <thead>
-                    <tr>
-                      <th>Event title</th>
-                      <th>Venue</th>
-                      <th>Event date</th>
-                      <th>Ticket price</th>
-                      <th>Total seats</th>
-                      <th>Available seats</th>
-                      <th>Event status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((event) => {
-                      const status = getEventStatus(event);
-                      const isViewing = selectedEventId === event.id;
-                      return (
-                        <tr key={event.id}>
-                          <td className="font-extrabold text-ink">{event.name}</td>
-                          <td>{event.venue}</td>
-                          <td>{new Date(event.eventDate).toLocaleString()}</td>
-                          <td className="num">{event.ticketPrice.toFixed(2)}</td>
-                          <td className="num">{event.totalSeats}</td>
-                          <td className="num font-medium text-ink">{event.availableSeats}</td>
-                          <td className={`font-extrabold ${status.className}`}>{status.label}</td>
-                          <td>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedEventId(isViewing ? null : event.id)}
-                                className="wf-btn wf-btn--secondary"
-                              >
-                                {isViewing ? 'Hide details' : 'View details'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActionError(null);
-                                  setActionSuccess(null);
-                                  setAddSeatsEventId(null);
-                                  setDeleteEventId(null);
-                                  setFormMode('edit');
-                                  setEditingEventId(event.id);
-                                }}
-                                className="wf-btn wf-btn--secondary"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActionError(null);
-                                  setActionSuccess(null);
-                                  setFormMode(null);
-                                  setDeleteEventId(null);
-                                  setSeatsError(null);
-                                  setSeatsInput('10');
-                                  setAddSeatsEventId(event.id);
-                                }}
-                                className="wf-btn wf-btn--secondary"
-                              >
-                                Add seats
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActionError(null);
-                                  setActionSuccess(null);
-                                  setFormMode(null);
-                                  setAddSeatsEventId(null);
-                                  setDeleteEventId(event.id);
-                                }}
-                                className="wf-btn wf-btn--secondary"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="overflow-x-auto">
+                  <table className="wf-table">
+                    <thead>
+                      <tr>
+                        <th>Event title</th>
+                        <th>Venue</th>
+                        <th>Event date</th>
+                        <th>Ticket price</th>
+                        <th>Total seats</th>
+                        <th>Available seats</th>
+                        <th>Booked seats</th>
+                        <th>Occupancy</th>
+                        <th>Featured</th>
+                        <th>Event status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedEvents.map((event) => {
+                        const status = getEventStatusDisplay(event);
+                        const isViewing = selectedEventId === event.id;
+                        const isTogglingFeatured = togglingFeaturedId === event.id;
+                        return (
+                          <tr key={event.id}>
+                            <td className="font-extrabold text-ink">{event.name}</td>
+                            <td>{event.venue}</td>
+                            <td>{new Date(event.eventDate).toLocaleString()}</td>
+                            <td className="num">{event.ticketPrice.toFixed(2)}</td>
+                            <td className="num">{event.totalSeats}</td>
+                            <td className="num font-medium text-ink">{event.availableSeats}</td>
+                            <td className="num">{event.bookedSeats}</td>
+                            <td className="num">{event.occupancyPercentage}%</td>
+                            <td className="font-medium text-ink">
+                              {event.isFeatured ? 'Featured' : 'Standard'}
+                            </td>
+                            <td className={`font-extrabold ${status.className}`}>{status.label}</td>
+                            <td>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedEventId(isViewing ? null : event.id)}
+                                  className="wf-btn wf-btn--secondary"
+                                >
+                                  {isViewing ? 'Hide details' : 'View details'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setActionSuccess(null);
+                                    setAddSeatsEventId(null);
+                                    setDeleteEventId(null);
+                                    setFormMode('edit');
+                                    setEditingEventId(event.id);
+                                  }}
+                                  className="wf-btn wf-btn--secondary"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setActionSuccess(null);
+                                    setFormMode(null);
+                                    setDeleteEventId(null);
+                                    setSeatsError(null);
+                                    setSeatsInput('10');
+                                    setAddSeatsEventId(event.id);
+                                  }}
+                                  className="wf-btn wf-btn--secondary"
+                                >
+                                  Add seats
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isTogglingFeatured}
+                                  onClick={() => void handleToggleFeatured(event)}
+                                  className="wf-btn wf-btn--secondary"
+                                >
+                                  {event.isFeatured ? 'Remove featured' : 'Mark featured'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setActionSuccess(null);
+                                    setFormMode(null);
+                                    setAddSeatsEventId(null);
+                                    setDeleteEventId(event.id);
+                                  }}
+                                  className="wf-btn wf-btn--secondary"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4 text-sm">
+                    <span className="text-muted num">
+                      Page {safePage} of {totalPages}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="wf-btn wf-btn--secondary"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="wf-btn wf-btn--secondary"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>
@@ -501,4 +808,3 @@ export function AdminDashboardPage() {
     </section>
   );
 }
-

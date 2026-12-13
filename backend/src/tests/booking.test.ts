@@ -144,7 +144,19 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
     expect(exceedRes.status).toBe(409);
   });
 
-  it('books tickets, calculates and freezes totalPrice, decrements seats, and stores CONFIRMED status', async () => {
+  it('books multiple tickets, calculates totalPrice, prevents duplicate active booking for the same event, and permits rebooking after cancellation', async () => {
+    const secondUser = await userRepository.create({
+      name: 'Second Buyer',
+      email: 'buyer2@example.com',
+      passwordHash: 'hashed',
+      role: 'USER',
+    });
+    const secondUserToken = signAuthToken({
+      userId: secondUser.id,
+      email: secondUser.email,
+      role: 'USER',
+    });
+
     const event = await eventRepository.create({
       eventCode: 'CONF-2027',
       name: 'Systems Summit',
@@ -169,23 +181,36 @@ describe('Task 2.1 — Booking Creation (POST /api/events/:id/book)', () => {
       status: 'CONFIRMED',
     });
 
-    const singleRes = await request(app)
+    // Same user cannot create a second active booking for the same event
+    const duplicateRes = await request(app)
       .post(`/api/events/${event.id}/book`)
       .set('Authorization', `Bearer ${userToken}`)
       .send({ tickets: 1 });
-    expect(singleRes.status).toBe(201);
-    expect(singleRes.body.booking).toMatchObject({
-      tickets: 1,
-      totalPrice: 149.5,
-      status: 'CONFIRMED',
-    });
-    expect(res.body.booking.id).toBeTypeOf('string');
-    expect(res.body.booking.bookingDate).toBeTypeOf('string');
+    expect(duplicateRes.status).toBe(409);
+
+    // Different user can still book tickets for the same event
+    const otherRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${secondUserToken}`)
+      .send({ tickets: 1 });
+    expect(otherRes.status).toBe(201);
 
     const refreshedEvent = await eventRepository.findById(event.id);
     expect(refreshedEvent?.availableSeats).toBe(7);
 
-    // Update ticket price later; existing booking totalPrice must remain 299
+    // Cancelling allows the original user to book again cleanly
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${res.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(cancelRes.status).toBe(200);
+
+    const rebookRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 });
+    expect(rebookRes.status).toBe(201);
+
+    // Update ticket price later; earlier booking totalPrice must remain intact
     const priceChangeRes = await request(app)
       .put(`/api/events/${event.id}`)
       .set('Authorization', `Bearer ${adminToken}`)

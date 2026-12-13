@@ -4,9 +4,14 @@ import { env } from './config/env';
 import { BookingController } from './controllers/bookingController';
 import { getDb } from './db';
 import { errorHandler } from './middleware/errorHandler';
+import {
+  MemoryActivityLogRepository,
+  PgActivityLogRepository,
+} from './repositories/activityLogRepository';
 import { PgBookingRepository } from './repositories/bookingRepository';
 import { PgEventRepository } from './repositories/eventRepository';
 import {
+  type IActivityLogRepository,
   type IBookingRepository,
   type IEventRepository,
   type IUserRepository,
@@ -25,6 +30,7 @@ export interface AppDependencies {
   userRepository?: IUserRepository;
   eventRepository?: IEventRepository;
   bookingRepository?: IBookingRepository;
+  activityLogRepository?: IActivityLogRepository;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -38,14 +44,24 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(express.json());
 
+  const usingCustomRepos = Boolean(
+    deps.userRepository || deps.eventRepository || deps.bookingRepository,
+  );
   const userRepository = deps.userRepository ?? new PgUserRepository(getDb());
   const eventRepository = deps.eventRepository ?? new PgEventRepository(getDb());
   const bookingRepository = deps.bookingRepository ?? new PgBookingRepository(getDb());
+  const activityLogRepository =
+    deps.activityLogRepository ??
+    (usingCustomRepos ? new MemoryActivityLogRepository() : new PgActivityLogRepository(getDb()));
 
   const authService = new AuthService(userRepository);
-  const eventService = new EventService(eventRepository);
-  const bookingService = new BookingService(bookingRepository);
-  const adminService = new AdminService(eventRepository, bookingRepository);
+  const eventService = new EventService(eventRepository, bookingRepository, activityLogRepository);
+  const bookingService = new BookingService(
+    bookingRepository,
+    activityLogRepository,
+    eventRepository,
+  );
+  const adminService = new AdminService(eventRepository, bookingRepository, activityLogRepository);
   const bookingController = new BookingController(bookingService);
 
   app.get('/api/health', (_req, res) => {

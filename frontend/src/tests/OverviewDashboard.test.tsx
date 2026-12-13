@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { AuthProvider } from '../context/AuthContext';
+import * as bookingService from '../services/bookingService';
 import * as eventService from '../services/eventService';
 
 function seedUser(role: 'USER' | 'ADMIN' = 'USER') {
@@ -88,6 +89,7 @@ describe('Overview Dashboard — Live Schedule, Multi-Star & Direct Reserve', ()
   it('allows starring multiple events on Overview and navigates directly to booking that event on Reserve seats', async () => {
     seedUser();
     const spy = vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue(sampleEvents);
+    vi.spyOn(bookingService, 'getMyBookings').mockResolvedValue([]);
 
     const user = userEvent.setup();
     renderOverview();

@@ -6,6 +6,7 @@ interface EventDetailsPanelProps {
   onClose: () => void;
   bookingSlot?: ReactNode;
   detailsSlot?: ReactNode;
+  hasActiveBooking?: boolean;
 }
 
 export function EventDetailsPanel({
@@ -13,6 +14,7 @@ export function EventDetailsPanel({
   onClose,
   bookingSlot,
   detailsSlot,
+  hasActiveBooking = false,
 }: EventDetailsPanelProps) {
   const past = isEventPast(event.eventDate);
   const soldOut = event.availableSeats <= 0;
@@ -27,8 +29,12 @@ export function EventDetailsPanel({
         <div>
           <p className="text-xs font-medium text-muted">
             {event.eventCode}, {event.category}
+            {event.isFeatured ? ' / Featured' : ''}
           </p>
           <h2 className="mt-1 text-xl font-extrabold text-ink">{event.name}</h2>
+          {event.description && (
+            <p className="mt-2 text-sm text-ink-2">{event.description}</p>
+          )}
         </div>
         <button type="button" onClick={onClose} className="wf-btn wf-btn--secondary">
           Close details
@@ -64,7 +70,9 @@ export function EventDetailsPanel({
 
       {detailsSlot ?? null}
 
-      {past ? (
+      {hasActiveBooking ? (
+        bookingSlot ?? null
+      ) : past ? (
         <p className="wf-well text-sm text-ink-2">
           This event has already started or ended. Ticket booking is closed.
         </p>

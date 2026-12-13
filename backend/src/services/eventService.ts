@@ -2,15 +2,21 @@ import {
   type CreateEventInput,
   type EventRecord,
   type EventSearchFilters,
+  type IActivityLogRepository,
+  type IBookingRepository,
   type IEventRepository,
   type UpdateEventInput,
 } from '../repositories/types';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 
 export class EventService {
-  constructor(private readonly eventRepository: IEventRepository) {}
+  constructor(
+    private readonly eventRepository: IEventRepository,
+    private readonly bookingRepository?: IBookingRepository,
+    private readonly activityLogRepository?: IActivityLogRepository,
+  ) {}
 
-  async createEvent(input: CreateEventInput): Promise<EventRecord> {
+  async createEvent(input: CreateEventInput, actorId?: string): Promise<EventRecord> {
     if (input.ticketPrice < 0) {
       throw new BadRequestError('Ticket price cannot be negative');
     }
@@ -26,7 +32,16 @@ export class EventService {
       throw new ConflictError(`Event with code "${input.eventCode}" already exists`);
     }
 
-    return this.eventRepository.create(input);
+    const created = await this.eventRepository.create(input);
+    if (this.activityLogRepository) {
+      await this.activityLogRepository.record({
+        actionType: 'EVENT_CREATED',
+        actorId: actorId ?? null,
+        eventId: created.id,
+        summary: `Created event "${created.name}" (${created.eventCode}) with ${created.availableSeats} seats.`,
+      });
+    }
+    return created;
   }
 
   async listUpcomingEvents(): Promise<EventRecord[]> {
@@ -52,7 +67,11 @@ export class EventService {
     return this.eventRepository.search(filters);
   }
 
-  async updateEvent(id: string, input: UpdateEventInput): Promise<EventRecord> {
+  async updateEvent(
+    id: string,
+    input: UpdateEventInput,
+    actorId?: string,
+  ): Promise<EventRecord> {
     const existing = await this.eventRepository.findById(id);
     if (!existing) {
       throw new NotFoundError('Event not found');
@@ -65,9 +84,35 @@ export class EventService {
       }
     }
 
-    const updated = await this.eventRepository.update(id, input);
+    const { totalSeats, ...updateFields } = input;
+
+    if (totalSeats !== undefined) {
+      if (!Number.isInteger(totalSeats) || totalSeats < 0) {
+        throw new BadRequestError('Total seats must be a non-negative integer');
+      }
+      const reservedSeats = this.bookingRepository
+        ? await this.bookingRepository.getConfirmedTicketsCount(id)
+        : 0;
+      if (totalSeats < reservedSeats) {
+        throw new ConflictError(
+          `Cannot reduce total seats (${totalSeats}) below already reserved seats (${reservedSeats})`,
+        );
+      }
+      updateFields.availableSeats = totalSeats - reservedSeats;
+    }
+
+    const updated = await this.eventRepository.update(id, updateFields);
     if (!updated) {
       throw new NotFoundError('Event not found');
+    }
+
+    if (this.activityLogRepository) {
+      await this.activityLogRepository.record({
+        actionType: 'EVENT_UPDATED',
+        actorId: actorId ?? null,
+        eventId: updated.id,
+        summary: `Updated event "${updated.name}" (${updated.eventCode}).`,
+      });
     }
 
     return updated;
@@ -90,7 +135,7 @@ export class EventService {
     }
   }
 
-  async addSeats(id: string, quantity: number): Promise<EventRecord> {
+  async addSeats(id: string, quantity: number, actorId?: string): Promise<EventRecord> {
     if (!Number.isInteger(quantity) || quantity <= 0) {
       throw new BadRequestError('Seat quantity must be a positive integer');
     }
@@ -98,6 +143,15 @@ export class EventService {
     const updated = await this.eventRepository.addSeats(id, quantity);
     if (!updated) {
       throw new NotFoundError('Event not found');
+    }
+
+    if (this.activityLogRepository) {
+      await this.activityLogRepository.record({
+        actionType: 'SEATS_ADDED',
+        actorId: actorId ?? null,
+        eventId: updated.id,
+        summary: `Added ${quantity} seats to "${updated.name}" (${updated.availableSeats} available).`,
+      });
     }
 
     return updated;

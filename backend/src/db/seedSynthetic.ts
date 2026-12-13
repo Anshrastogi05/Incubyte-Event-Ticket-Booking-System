@@ -108,6 +108,7 @@ export async function seedSyntheticData(
           id: spec.id,
           eventCode: spec.eventCode,
           name: spec.name,
+          description: spec.description,
           venue: spec.venue,
           category: spec.category,
           eventDate: spec.eventDate,

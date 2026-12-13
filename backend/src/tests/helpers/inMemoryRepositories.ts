@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type ActivityLogRecord,
   type BookingRecord,
   type BookingSystemSummary,
   type BookingWithEventRecord,
   type CancelBookingTransactionalInput,
+  type CreateActivityLogInput,
   type CreateBookingTransactionalInput,
   type CreateEventInput,
   type CreateUserInput,
   type EventRecord,
   type EventSearchFilters,
+  type IActivityLogRepository,
   type IBookingRepository,
   type IEventRepository,
   type IUserRepository,
@@ -63,11 +66,13 @@ export class InMemoryEventRepository implements IEventRepository {
       id: randomUUID(),
       eventCode: input.eventCode,
       name: input.name,
+      description: input.description ?? null,
       venue: input.venue,
       category: input.category,
       eventDate: new Date(input.eventDate),
       ticketPrice: input.ticketPrice,
       availableSeats: input.availableSeats,
+      isFeatured: input.isFeatured ?? false,
       createdAt: new Date(),
     };
     this.items.push(record);
@@ -138,6 +143,9 @@ export class InMemoryEventRepository implements IEventRepository {
     const updated: EventRecord = {
       ...current,
       ...input,
+      description:
+        input.description !== undefined ? input.description : current.description,
+      isFeatured: input.isFeatured !== undefined ? input.isFeatured : current.isFeatured,
       eventDate: input.eventDate ? new Date(input.eventDate) : current.eventDate,
     };
     this.items[index] = updated;
@@ -192,6 +200,17 @@ export class InMemoryBookingRepository implements IBookingRepository {
     if (event.eventDate.getTime() <= now.getTime()) {
       throw new BadRequestError('Cannot book tickets for a past event');
     }
+
+    const existingActive = this.items.find(
+      (item) =>
+        item.userId === input.userId &&
+        item.eventId === input.eventId &&
+        item.status === 'CONFIRMED',
+    );
+    if (existingActive) {
+      throw new ConflictError('You already have an active booking for this event');
+    }
+
     if (event.availableSeats === 0) {
       throw new ConflictError('Event is sold out');
     }
@@ -285,6 +304,12 @@ export class InMemoryBookingRepository implements IBookingRepository {
     return results;
   }
 
+  async getConfirmedTicketsCount(eventId: string): Promise<number> {
+    return this.items
+      .filter((b) => b.eventId === eventId && b.status === 'CONFIRMED')
+      .reduce((sum, b) => sum + b.tickets, 0);
+  }
+
   async getSystemSummary(): Promise<BookingSystemSummary> {
     let confirmedBookings = 0;
     let cancelledBookings = 0;
@@ -309,6 +334,35 @@ export class InMemoryBookingRepository implements IBookingRepository {
       totalTicketsBooked,
       confirmedTicketsByEvent,
     };
+  }
+
+  clear(): void {
+    this.items.length = 0;
+  }
+}
+
+export class InMemoryActivityLogRepository implements IActivityLogRepository {
+  private readonly items: ActivityLogRecord[] = [];
+
+  async record(input: CreateActivityLogInput): Promise<ActivityLogRecord> {
+    const entry: ActivityLogRecord = {
+      id: randomUUID(),
+      actionType: input.actionType,
+      actorId: input.actorId ?? null,
+      eventId: input.eventId ?? null,
+      bookingId: input.bookingId ?? null,
+      summary: input.summary,
+      createdAt: new Date(),
+    };
+    this.items.push(entry);
+    return { ...entry };
+  }
+
+  async findRecent(limit = 25): Promise<ActivityLogRecord[]> {
+    return [...this.items]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((item) => ({ ...item }));
   }
 
   clear(): void {

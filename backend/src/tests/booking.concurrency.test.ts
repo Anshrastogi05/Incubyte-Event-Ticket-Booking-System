@@ -323,7 +323,71 @@ describeIfDb('PostgreSQL Booking Transaction & Concurrency Integration', () => {
       .where(eq(bookings.id, bookRes.body.booking.id));
     expect(bookingRow.status).toBe('CONFIRMED');
 
-    const refreshedEvent = await eventRepository.findById(event.id);
-    expect(refreshedEvent?.availableSeats).toBe(7);
+    const refreshed = await eventRepository.findById(event.id);
+    expect(refreshed?.availableSeats).toBe(7);
+  });
+
+  it('prevents duplicate active booking when the same user sends concurrent requests in PostgreSQL and permits rebooking after cancellation', async () => {
+    if (!db) return;
+
+    const userRepository = new PgUserRepository(db);
+    const eventRepository = new PgEventRepository(db);
+    const bookingRepository = new PgBookingRepository(db);
+    const app = createApp({ userRepository, eventRepository, bookingRepository });
+
+    const suffix = randomUUID().slice(0, 8);
+    const user = await userRepository.create({
+      name: 'Duplicate Race User',
+      email: `dup-race-${suffix}@example.com`,
+      passwordHash: 'hashed',
+      role: 'USER',
+    });
+    createdUserIds.push(user.id);
+
+    const event = await eventRepository.create({
+      eventCode: `DUPR-${suffix}`,
+      name: 'Single Active Booking Event',
+      venue: 'Main Arena',
+      category: 'Tech',
+      eventDate: new Date(Date.now() + 5 * 86400_000),
+      ticketPrice: 120,
+      availableSeats: 10,
+    });
+    createdEventIds.push(event.id);
+
+    const token = signAuthToken({ userId: user.id, email: user.email, role: 'USER' });
+
+    const [firstRes, secondRes] = await Promise.all([
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ tickets: 2 }),
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ tickets: 2 }),
+    ]);
+
+    expect([firstRes.status, secondRes.status].sort((a, b) => a - b)).toEqual([201, 409]);
+
+    const persisted = await db.select().from(bookings).where(eq(bookings.eventId, event.id));
+    expect(persisted).toHaveLength(1);
+
+    const refreshedAfterBook = await eventRepository.findById(event.id);
+    expect(refreshedAfterBook?.availableSeats).toBe(8);
+
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${persisted[0].id}/cancel`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(cancelRes.status).toBe(200);
+
+    const rebookRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tickets: 3 });
+    expect(rebookRes.status).toBe(201);
+
+    const refreshedAfterRebook = await eventRepository.findById(event.id);
+    expect(refreshedAfterRebook?.availableSeats).toBe(7);
   });
 });
