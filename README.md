@@ -15,6 +15,8 @@ Incremental full-stack event ticket booking system built with a modular monolith
 - [Architecture & Database Schema](docs/ARCHITECTURE.md)
 - [API Reference](docs/API.md)
 - [Booking & Cancellation Flow](docs/BOOKING-FLOW.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
+- [Test Execution Report](docs/TEST-REPORT.md)
 - [Phase Status Tracker](PHASE_STATUS.md)
 
 ## Frontend Routes
@@ -22,14 +24,14 @@ Incremental full-stack event ticket booking system built with a modular monolith
 - `/` — Overview command board with real-time upcoming schedule, live countdown spotlight, category filters, and per-user starred event pinning
 - `/events` — Upcoming event discovery, multi-field search (`GET /api/events/search`), inline event details, and single-submission authenticated ticket booking (`POST /api/events/:id/book`)
 - `/bookings` — Authenticated **My Bookings** history (`GET /api/bookings/me`) with confirmation-gated cancellation (`POST /api/bookings/:id/cancel`)
-- `/admin` — Administrator-only **Admin Dashboard** displaying live PostgreSQL overview metrics (`GET /api/admin/overview`) and Event Management controls (`Create`, `Edit`, `View details`, `Add seats`, `Delete`)
+- `/admin` — Administrator-only **Admin Dashboard** displaying live PostgreSQL overview metrics (`GET /api/admin/overview`), upcoming schedule timeline, real-time activity feed, and Event Management controls (`Create`, `Edit`, `View details`, `Add seats`, `Mark/Remove featured`, `Delete`)
 - `/login`, `/register`, `/forgot-password`, `/reset-password` — Authentication and password recovery flows
 
 ## Local Setup
 
 1. Start PostgreSQL (local PostgreSQL on `127.0.0.1:5432`, or Docker Compose on `127.0.0.1:5435`).
 2. Configure environment variables:
-   - Create `backend/.env` with `PORT`, `CORS_ORIGIN`, `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `SYNTHETIC_USER_PASSWORD`.
+   - Copy `backend/.env.example` to `backend/.env` and configure `PORT`, `CORS_ORIGIN`, `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `SYNTHETIC_USER_PASSWORD`.
    - Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=http://localhost:5000/api`).
 3. Run database migrations and seed the admin account:
    ```bash
@@ -47,17 +49,26 @@ Incremental full-stack event ticket booking system built with a modular monolith
    cd frontend
    npm run dev
    ```
-5. Run test suites (set `TEST_DATABASE_URL` to run real PostgreSQL concurrency and Drizzle integration tests):
+5. Run test suites (configure `TEST_DATABASE_URL` in `backend/.env`, e.g., pointing to migrated `test_event_ticket_booking`, to run real PostgreSQL concurrency, persistence, and Drizzle integration tests):
    ```powershell
-   # Backend
+   # Backend (unit, API, concurrency, security, and PostgreSQL E2E tests)
    cd backend
-   $env:TEST_DATABASE_URL="postgresql://postgres:<password>@127.0.0.1:5432/event_ticket_booking"
+   npm run typecheck
+   npm run build
    npm test
 
-   # Frontend
+   # Frontend (Vitest + React Testing Library + Vite production build)
    cd frontend
    npm test
+   npm run build
    ```
+
+## Security & Architecture Highlights
+
+- **Modular Monolith**: Express controllers -> domain services -> Drizzle repositories -> PostgreSQL (`DATABASE_URL`).
+- **API Hardening**: `x-powered-by` disabled, defensive HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`, `Content-Security-Policy`), `100kb` JSON body limit, and fixed-window IP rate limiting (`30 req / 15m` on `/api/auth`, `300 req / 15m` on `/api`) when not in test runtime.
+- **Production Env Guard**: `NODE_ENV=production` rejects missing `DATABASE_URL` or fallback development `JWT_SECRET`.
+- **Single Active Booking & Atomic Concurrency**: Partial unique index `bookings_user_event_active_uidx` plus conditional atomic PostgreSQL `UPDATE` prevent duplicate active bookings and seat overselling while permitting cancellation and rebooking.
 
 ## Synthetic Development Data
 

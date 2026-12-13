@@ -4,6 +4,7 @@ import { env } from './config/env';
 import { BookingController } from './controllers/bookingController';
 import { getDb } from './db';
 import { errorHandler } from './middleware/errorHandler';
+import { createRateLimiter, securityHeaders } from './middleware/securityMiddleware';
 import {
   MemoryActivityLogRepository,
   PgActivityLogRepository,
@@ -31,18 +32,41 @@ export interface AppDependencies {
   eventRepository?: IEventRepository;
   bookingRepository?: IBookingRepository;
   activityLogRepository?: IActivityLogRepository;
+  enableRateLimit?: boolean;
+  authRateLimitMax?: number;
+  apiRateLimitMax?: number;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
+  const isTestRuntime = env.NODE_ENV === 'test' || process.env.VITEST === 'true';
+  const rateLimitEnabled = deps.enableRateLimit ?? !isTestRuntime;
 
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
   app.use(
     cors({
       origin: env.CORS_ORIGIN,
       credentials: true,
     }),
   );
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    '/api',
+    createRateLimiter({
+      windowMs: 15 * 60 * 1000,
+      maxRequests: deps.apiRateLimitMax ?? 300,
+      enabled: rateLimitEnabled,
+    }),
+  );
+  app.use(
+    '/api/auth',
+    createRateLimiter({
+      windowMs: 15 * 60 * 1000,
+      maxRequests: deps.authRateLimitMax ?? 30,
+      enabled: rateLimitEnabled,
+    }),
+  );
 
   const usingCustomRepos = Boolean(
     deps.userRepository || deps.eventRepository || deps.bookingRepository,

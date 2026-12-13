@@ -53,5 +53,13 @@
   - Protected `/admin` route and `Navbar` link strictly for `ADMIN`-role users, adding search, status/date filters, sorting, pagination, **Mark/Remove featured**, and **Total seats** validation preventing reduction below already-reserved seats.
   - Added PostgreSQL integration & concurrency coverage in `backend/src/tests/admin.test.ts`, `booking.test.ts`, `booking.concurrency.test.ts`, and `event.test.ts` (`71` total backend tests).
 
-## Phase 4: Pending User Approval
-- Stopped after Admin Dashboard & Overview upgrades awaiting user review, verification, and explicit approval.
+## Phase 4: Hardening, E2E Verification & Documentation (Completed)
+- **Security Audit & Hardening (`backend/src/middleware/securityMiddleware.ts`, `backend/src/app.ts`, `backend/src/config/env.ts`)**:
+  - Disabled `x-powered-by`, added HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-site`, `Permissions-Policy`, `Content-Security-Policy`), capped JSON payloads at `100kb`, added IP rate limiting on `/api` and `/api/auth`, restored `backend/.env.example` with placeholders only, and enforced explicit `DATABASE_URL` + strong non-default `JWT_SECRET` in `NODE_ENV=production`.
+  - Audited RBAC/ownership guards (`ADMIN` routes, non-owner/admin cancel rejection) and tracked files / git history for leaked credentials (none found). Noted that Email OTP verification is not currently implemented.
+- **PostgreSQL Persistence & End-to-End Integration (`backend/src/tests/e2e.postgres.test.ts`, `booking.concurrency.test.ts`)**:
+  - Verified full lifecycle persistence in real PostgreSQL across a simulated server pool restart (`Admin create/add-seats -> User register/search/book -> Duplicate 409 guard -> Cancel -> Rebook -> Admin delete rules -> Restart verification`).
+  - Added concurrent duplicate-booking PostgreSQL tests (`[201, 409]`) alongside overselling and concurrent-cancel tests.
+- **Documentation & Responsive QA**:
+  - Authored [docs/API.md](docs/API.md) and updated [docs/BOOKING-FLOW.md](docs/BOOKING-FLOW.md), [README.md](README.md), and `Navbar.tsx` flex wrapping for mobile (`375px`) responsiveness.
+  - Note: Automated live Chrome DevTools inspection (`1440px`/`1280px`/`768px`/`375px`) was blocked because Chrome remote debugging was not active; verified responsive classes, focus indicators, clean UI (`sloplint`), JSDOM tests (`23/23`), backend tests (`75/75`), and production builds.

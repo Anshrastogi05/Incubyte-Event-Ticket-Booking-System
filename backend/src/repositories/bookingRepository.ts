@@ -39,7 +39,7 @@ function isActiveBookingUniqueError(error: unknown): boolean {
 }
 
 export class PgBookingRepository implements IBookingRepository {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database) { }
 
   async createBookingTransactional(
     input: CreateBookingTransactionalInput,

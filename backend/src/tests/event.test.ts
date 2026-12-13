@@ -595,5 +595,63 @@ describe('Event Management Module', () => {
         isFeatured: false,
       });
     });
+
+    it('rejects USER role across all admin event endpoints and prevents duplicate eventCode on update', async () => {
+      const eventA = await eventRepository.create({
+        eventCode: 'DUP-A',
+        name: 'Alpha Event',
+        venue: 'Hall A',
+        category: 'Music',
+        eventDate: new Date(futureDate(5)),
+        ticketPrice: 100,
+        availableSeats: 20,
+      });
+      const eventB = await eventRepository.create({
+        eventCode: 'DUP-B',
+        name: 'Beta Event',
+        venue: 'Hall B',
+        category: 'Music',
+        eventDate: new Date(futureDate(6)),
+        ticketPrice: 100,
+        availableSeats: 20,
+      });
+
+      const forbiddenCreate = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({
+          eventCode: 'USR-TRY',
+          name: 'Unauthorized Event',
+          venue: 'Hall Z',
+          category: 'Music',
+          eventDate: futureDate(8),
+          ticketPrice: 50,
+          availableSeats: 10,
+        });
+      expect(forbiddenCreate.status).toBe(403);
+
+      const forbiddenUpdate = await request(app)
+        .put(`/api/events/${eventA.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ isFeatured: true });
+      expect(forbiddenUpdate.status).toBe(403);
+
+      const forbiddenSeats = await request(app)
+        .post(`/api/events/${eventA.id}/add-seats`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ quantity: 5 });
+      expect(forbiddenSeats.status).toBe(403);
+
+      const forbiddenDelete = await request(app)
+        .delete(`/api/events/${eventA.id}`)
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(forbiddenDelete.status).toBe(403);
+
+      const duplicateCodeUpdate = await request(app)
+        .put(`/api/events/${eventB.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ eventCode: 'DUP-A' });
+      expect(duplicateCodeUpdate.status).toBe(409);
+    });
   });
 });

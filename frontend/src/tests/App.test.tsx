@@ -189,4 +189,41 @@ describe('Frontend Application', () => {
     expect(await screen.findByText(/Email is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/Password must be at least 8 characters/i)).toBeInTheDocument();
   });
+
+  it('registers a new account, persists session on /events, and clears session on Sign out', async () => {
+    const regSpy = vi.spyOn(authService, 'registerRequest').mockResolvedValueOnce({
+      user: {
+        id: 'u-reg-1',
+        name: 'Vikram Nair',
+        email: 'vikram@example.com',
+        role: 'USER',
+        createdAt: new Date().toISOString(),
+      },
+      token: 'reg-jwt-token',
+    });
+    vi.spyOn(eventService, 'fetchUpcomingEvents').mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    renderApp('/register');
+
+    await user.type(screen.getByLabelText(/Full name/i), 'Vikram Nair');
+    await user.type(screen.getByLabelText(/Email address/i), 'vikram@example.com');
+    await user.type(screen.getByLabelText(/^Password$/i), 'StrongPass1!');
+    await user.click(screen.getByRole('button', { name: /Create account/i }));
+
+    await waitFor(() => {
+      expect(regSpy).toHaveBeenCalledWith({
+        name: 'Vikram Nair',
+        email: 'vikram@example.com',
+        password: 'StrongPass1!',
+      });
+    });
+
+    expect(await screen.findByRole('heading', { name: /Events schedule/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('auth_token')).toBe('reg-jwt-token');
+
+    await user.click(screen.getByRole('button', { name: /Sign out/i }));
+    expect(window.localStorage.getItem('auth_token')).toBeNull();
+    expect(window.localStorage.getItem('auth_user')).toBeNull();
+  });
 });

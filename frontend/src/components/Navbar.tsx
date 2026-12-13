@@ -15,7 +15,7 @@ export function Navbar() {
           >
             Incubyte Events
           </Link>
-          <nav aria-label="Primary navigation" className="flex items-center gap-4">
+          <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <NavLink to="/" end className="wf-nav-link">
               Overview
             </NavLink>
@@ -35,7 +35,7 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
           {user ? (
             <>
               <span className="text-paper-2">
